@@ -1,0 +1,69 @@
+<section class="page" id="page-overview">
+  <div class="statusbar" role="status">
+    <span class="chip"><span data-i18n="overview.version"></span><b id="ov-version">-</b></span>
+    <span class="chip"><span data-i18n="overview.commit"></span><b id="ov-commit">-</b></span>
+    <span class="chip"><span data-i18n="overview.built"></span><b id="ov-built">-</b></span>
+    <span class="chip"><span data-i18n="overview.uptime"></span><b id="ov-uptime">-</b></span>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <span class="card-k" data-i18n="overview.plug_total"></span>
+      <span class="card-v" id="ov-plug-total">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.plug_enabled"></span>
+      <span class="card-v" id="ov-plug-enabled">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.plug_protected"></span>
+      <span class="card-v" id="ov-plug-protected">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.plug_failed"></span>
+      <span class="card-v" id="ov-plug-failed">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.dl_active"></span>
+      <span class="card-v" id="ov-dl-active">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.dl_done"></span>
+      <span class="card-v" id="ov-dl-done">-</span>
+    </div>
+    <div class="card">
+      <span class="card-k" data-i18n="overview.dl_failed"></span>
+      <span class="card-v" id="ov-dl-failed">-</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="kv-row">
+      <label data-i18n="overview.service"></label>
+      <label class="switch" title="">
+        <input type="checkbox" id="ov-service-on" aria-label="service switch">
+        <span class="switch-ui" aria-hidden="true"></span>
+      </label>
+      <span class="mono" id="ov-service-addr">-</span>
+    </div>
+    <div class="kv-row">
+      <label data-i18n="overview.console"></label>
+      <span class="mono" id="ov-console-addr">-</span>
+    </div>
+    <div class="kv-row">
+      <label data-i18n="overview.config_path"></label>
+      <span class="mono" id="ov-config-path">-</span>
+    </div>
+    <div class="kv-row">
+      <a href="/p/protected">
+        <span data-i18n="overview.protected_count"></span>
+        <b id="ov-protected-count">-</b>
+      </a>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><span data-i18n="overview.notices"></span></div>
+    <ul class="notice-list" id="ov-notices"></ul>
+  </div>
+</section>

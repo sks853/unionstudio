@@ -1,0 +1,44 @@
+<section class="page" id="page-protected">
+  <div class="row-head">
+    <h2 data-i18n="protected.title"></h2>
+    <button class="help" data-help="help.protected" aria-label="?">?</button>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head" data-i18n="protected.compiled"></div>
+    <ul class="id-list" id="pr-compiled"></ul>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head" data-i18n="protected.pins"></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th data-i18n="protected.col.id"></th>
+            <th data-i18n="protected.col.kind"></th>
+            <th data-i18n="protected.col.name"></th>
+            <th data-i18n="protected.col.note"></th>
+            <th data-i18n="protected.col.sha256"></th>
+          </tr>
+        </thead>
+        <tbody id="pr-pins"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head" data-i18n="protected.rejected"></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th data-i18n="protected.col.id"></th>
+            <th data-i18n="protected.col.reason"></th>
+          </tr>
+        </thead>
+        <tbody id="pr-rejected"></tbody>
+      </table>
+    </div>
+  </div>
+</section>

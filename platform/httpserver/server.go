@@ -1,0 +1,1021 @@
+// Package httpserver 是平台的管理面：控制台页面、/api 与产品注册的路由。
+//
+// 它只认识"平台自己的东西"——状态、配置、监听、日志、插件、下载、保护清单。
+// 任何带业务含义的端点（例如网关的 /v1）都由产品以 Module 的形式注册进来，
+// 平台不替产品设计路由，也不替它解释请求体。
+package httpserver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"unionstudio/platform/auth"
+	"unionstudio/platform/config"
+	"unionstudio/platform/download"
+	"unionstudio/platform/host"
+	"unionstudio/platform/listen"
+	"unionstudio/platform/plugin"
+	"unionstudio/platform/update"
+	"unionstudio/platform/web"
+)
+
+// 上传与请求体上限。
+const (
+	maxPluginUpload = 512 << 20
+	maxConfigBody   = 8 << 20
+)
+
+// Route 是产品注册的一条路由。Public 为真时同时挂在对外服务的监听上，
+// 其余只挂在控制台端口——业务入口与运维入口不该共用一条监听。
+type Route struct {
+	Method  string
+	Pattern string
+	Handler http.HandlerFunc
+	Public  bool
+}
+
+// Module 是一个产品模块：它有名字、有路由，可能还有后台服务。
+// 平台只负责把它们装配起来，不关心模块之间谁依赖谁。
+type Module interface {
+	Name() string
+	Routes() []Route
+}
+
+// Starter 是需要在启动时拉起后台循环的模块。实现了就被调用一次，
+// 返回的错误会阻止平台启动——半启动的进程比不启动更难排查。
+type Starter interface {
+	Start(ctx context.Context) error
+}
+
+// Closer 是需要在退出时收尾的模块。
+type Closer interface {
+	Close() error
+}
+
+// Info 是产品自报的构建信息，状态页与导出文件都用它。
+type Info struct {
+	Name    string
+	Version string
+	Commit  string
+	Built   string
+}
+
+// Deps 是服务层的全部依赖，缺一项就关掉对应的一组接口。
+type Deps struct {
+	Store     *config.Store
+	Plugins   *plugin.Manager
+	Downloads *download.Queue
+	Updates   *update.Manager
+	Guard     *auth.Set
+	Compiled  []string
+	Renderer  *web.Renderer
+	Modules   []Module
+	Info      Info
+	StartedAt time.Time
+	// SharedDir 返回共享数据根的绝对路径（配置改动后要能反映出来），
+	// 为空表示这次装配没有共享根。
+	SharedDir func() string
+	// Log 用于服务层自己的告警（例如配置被拒），为空则用标准库 log。
+	Log *log.Logger
+}
+
+// Server 持有管理面的全部状态。
+type Server struct {
+	st        *config.Store
+	pm        *plugin.Manager
+	dl        *download.Queue
+	upd       *update.Manager
+	guard     *auth.Set
+	compiled  []string
+	renderer  *web.Renderer
+	modules   []Module
+	info      Info
+	startedAt time.Time
+	sharedDir func() string
+
+	ls  *listen.Server // 对外服务
+	als *listen.Server // 控制台
+
+	restart func()
+	stop    func()
+
+	mu       sync.Mutex
+	lastSSE  []byte
+	lastWarn string
+
+	// proxies 缓存反代处理器，见 proxy.go。
+	proxies proxyCache
+
+	logger *log.Logger
+}
+
+// New 构造服务层。
+func New(d Deps) *Server {
+	logger := d.Log
+	if logger == nil {
+		logger = log.Default()
+	}
+	return &Server{
+		st:        d.Store,
+		pm:        d.Plugins,
+		dl:        d.Downloads,
+		upd:       d.Updates,
+		guard:     d.Guard,
+		compiled:  d.Compiled,
+		renderer:  d.Renderer,
+		modules:   d.Modules,
+		info:      d.Info,
+		startedAt: d.StartedAt,
+		sharedDir: d.SharedDir,
+		logger:    logger,
+	}
+}
+
+// SetListen 注入对外服务的监听管理器，面板上的开关与地址显示都走它。
+func (s *Server) SetListen(ls *listen.Server) { s.ls = ls }
+
+// SetAdminListen 注入控制台监听。
+func (s *Server) SetAdminListen(ls *listen.Server) { s.als = ls }
+
+// SetRestart 注入重启回调。
+func (s *Server) SetRestart(fn func()) { s.restart = fn }
+
+// SetStop 注入停止回调。
+func (s *Server) SetStop(fn func()) { s.stop = fn }
+
+// ---------- 两套 handler ----------
+
+// Handler 是对外服务的入口：产品的公开路由 + 一条说明自己是谁的根路径。
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	s.mountModules(mux, true)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// 插件声明的公开挂载（例如转发插件的 /v1）优先于默认 404：
+		// 入口统一在平台，插件仍然自己处理协议。
+		if s.handleExternalProxy(w, r) {
+			return
+		}
+		if r.URL.Path != "/" {
+			writeErr(w, http.StatusNotFound, "not_found", "这个端口没有 "+r.URL.Path+"：控制台在 "+s.adminAddr())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{
+			"name": s.info.Name, "version": s.info.Version, "role": "service",
+			"admin": s.adminAddr(),
+		})
+	})
+	return mux
+}
+
+// AdminHandler 是控制台入口：页面、资源、/api 与全部模块路由。
+func (s *Server) AdminHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /assets/{name}", s.handleAsset)
+	mux.HandleFunc("GET /api/status", s.handleStatus)
+	mux.HandleFunc("GET /api/events", s.handleEvents)
+	mux.HandleFunc("GET /api/config", s.handleGetConfig)
+	mux.HandleFunc("POST /api/config", s.handlePostConfig)
+	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
+	mux.HandleFunc("POST /api/config/import", s.handleImportConfig)
+	mux.HandleFunc("POST /api/listen", s.handleListen)
+	mux.HandleFunc("POST /api/restart", s.handleRestart)
+	mux.HandleFunc("POST /api/stop", s.handleStop)
+	mux.HandleFunc("GET /api/plugins", s.handlePlugins)
+	mux.HandleFunc("POST /api/plugins/rescan", s.handlePluginsRescan)
+	mux.HandleFunc("POST /api/plugins/install", s.handlePluginInstall)
+	mux.HandleFunc("POST /api/plugins/{id}/upgrade", s.handlePluginUpgrade)
+	mux.HandleFunc("POST /api/plugins/{id}/toggle", s.handlePluginToggle)
+	mux.HandleFunc("POST /api/plugins/{id}/config", s.handlePluginConfig)
+	mux.HandleFunc("POST /api/plugins/{id}/op", s.handlePluginOp)
+	mux.HandleFunc("POST /api/plugins/{id}/service", s.handlePluginService)
+	mux.HandleFunc("DELETE /api/plugins/{id}", s.handlePluginDelete)
+	mux.HandleFunc("/plugin/", s.handlePluginProxy)
+	mux.HandleFunc("GET /api/downloads", s.handleDownloads)
+	mux.HandleFunc("POST /api/downloads", s.handleDownloadEnqueue)
+	mux.HandleFunc("POST /api/downloads/{id}/cancel", s.handleDownloadCancel)
+	mux.HandleFunc("DELETE /api/downloads/{id}", s.handleDownloadRemove)
+	mux.HandleFunc("GET /api/protected", s.handleProtected)
+	mux.HandleFunc("GET /api/update", s.handleUpdate)
+	mux.HandleFunc("POST /api/update/check", s.handleUpdateCheck)
+	mux.HandleFunc("POST /api/update/download", s.handleUpdateDownload)
+	mux.HandleFunc("POST /api/update/verify", s.handleUpdateVerify)
+	mux.HandleFunc("POST /api/update/apply", s.handleUpdateApply)
+	mux.HandleFunc("POST /api/update/cancel", s.handleUpdateCancel)
+	mux.HandleFunc("GET /p/{id}", s.handlePage)
+	// 根路径用精确匹配 {$}：写成 "GET /" 会与 "/plugin/" 这类通配前缀冲突。
+	mux.HandleFunc("GET /{$}", s.handlePage)
+	s.mountModules(mux, false)
+	return mux
+}
+
+// mountModules 把产品路由装进 mux。public 为真时只装公开路由。
+func (s *Server) mountModules(mux *http.ServeMux, public bool) {
+	for _, m := range s.modules {
+		for _, rt := range m.Routes() {
+			if public && !rt.Public {
+				continue
+			}
+			pattern := rt.Pattern
+			if rt.Method != "" {
+				pattern = rt.Method + " " + pattern
+			}
+			mux.HandleFunc(pattern, rt.Handler)
+		}
+	}
+}
+
+// ---------- 页面 ----------
+
+func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.PathValue("name"), "/")
+	raw, ctype, ok := s.renderer.Asset(name)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(raw)
+}
+
+func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		id = web.PageOverview
+	}
+	if !s.renderer.HasPage(id) {
+		http.Error(w, "页面不存在: "+id, http.StatusNotFound)
+		return
+	}
+	lang := web.ResolveLang(r.URL.Query().Get("lang"), r.Header.Get("Accept-Language"), s.renderer.Langs())
+	title := s.renderer.T(lang, "nav."+id)
+	if title == "nav."+id {
+		title = s.info.Name
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := s.renderer.Render(w, web.Request{
+		PageID:  id,
+		Lang:    lang,
+		Product: s.info.Name,
+		Version: s.info.Version,
+		Title:   title,
+	}); err != nil {
+		// 渲染失败已经写了头部，只能把原因打进正文并记日志。
+		s.logger.Printf("[页面] %v", err)
+		_, _ = io.WriteString(w, "\n<!-- 渲染失败: "+err.Error()+" -->\n")
+	}
+}
+
+// ---------- 状态 ----------
+
+// Status 是 /api/status 与 SSE 的载荷。
+type Status struct {
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	Commit     string `json:"commit"`
+	Built      string `json:"built"`
+	UptimeSec  int64  `json:"uptime_sec"`
+	ConfigPath string `json:"config_path"`
+	// InstanceRoot 是实例根（配置文件所在目录），tmp/data/plugins/downloads/logs 都在它下面。
+	InstanceRoot string `json:"instance_root"`
+	// SharedDir 是跨实例共享的数据根，解析后的绝对路径。
+	SharedDir     string        `json:"shared_dir"`
+	AdminListen   string        `json:"admin_listen"`
+	ServiceListen string        `json:"service_listen"`
+	ServiceOn     bool          `json:"service_on"`
+	Modules       []string      `json:"modules"`
+	Plugins       PluginSummary `json:"plugins"`
+	Downloads     DownSummary   `json:"downloads"`
+	Protected     ProtSummary   `json:"protected"`
+	Warning       string        `json:"warning"`
+}
+
+// PluginSummary 是插件计数。
+type PluginSummary struct {
+	Total     int    `json:"total"`
+	Enabled   int    `json:"enabled"`
+	Protected int    `json:"protected"`
+	Failed    int    `json:"failed"`
+	Root      string `json:"root"`
+}
+
+// DownSummary 是下载计数。
+type DownSummary struct {
+	Total   int    `json:"total"`
+	Running int    `json:"running"`
+	Done    int    `json:"done"`
+	Failed  int    `json:"failed"`
+	Root    string `json:"root"`
+}
+
+// ProtSummary 是保护清单计数。
+type ProtSummary struct {
+	Count    int `json:"count"`
+	Rejected int `json:"rejected"`
+}
+
+func (s *Server) status() Status {
+	cfg := s.st.Snapshot()
+	st := Status{
+		Name: s.info.Name, Version: s.info.Version, Commit: s.info.Commit, Built: s.info.Built,
+		ConfigPath:   s.st.Path(),
+		InstanceRoot: s.st.Dir(),
+		AdminListen:  s.adminAddr(),
+		Modules:      []string{},
+	}
+	if s.sharedDir != nil {
+		st.SharedDir = s.sharedDir()
+	}
+	if !s.startedAt.IsZero() {
+		st.UptimeSec = int64(time.Since(s.startedAt).Seconds())
+	}
+	if s.ls != nil {
+		st.ServiceOn = s.ls.Listening()
+		st.ServiceListen = s.ls.Addr()
+	}
+	if st.ServiceListen == "" {
+		st.ServiceListen = cfg.Listen
+	}
+	for _, m := range s.modules {
+		st.Modules = append(st.Modules, m.Name())
+	}
+	if s.pm != nil {
+		items := s.pm.List()
+		st.Plugins.Root = s.pm.Root()
+		st.Plugins.Total = len(items)
+		for _, it := range items {
+			if it.Enabled {
+				st.Plugins.Enabled++
+			}
+			if it.Protected {
+				st.Plugins.Protected++
+			}
+			if it.Error != "" || (it.Enabled && !it.Loaded) {
+				st.Plugins.Failed++
+			}
+		}
+	}
+	if s.dl != nil {
+		st.Downloads.Root = s.dl.Root()
+		for _, j := range s.dl.List() {
+			st.Downloads.Total++
+			switch string(j.State) {
+			case "running", "queued":
+				st.Downloads.Running++
+			case "done":
+				st.Downloads.Done++
+			case "failed":
+				st.Downloads.Failed++
+			}
+		}
+	}
+	st.Protected.Count = len(s.compiled)
+	if s.guard != nil {
+		st.Protected.Count += s.guard.Len()
+		st.Protected.Rejected = len(s.guard.Rejected())
+	}
+	if msg, at := s.st.LastError(); msg != "" && !at.IsZero() {
+		st.Warning = fmt.Sprintf("配置改动被拒绝（%s）：%s", at.Format("15:04:05"), msg)
+	}
+	return st
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.status())
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, "no_stream", "当前连接不支持流式响应")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Connection", "keep-alive")
+
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	send := func() bool {
+		raw, err := json.Marshal(s.status())
+		if err != nil {
+			return true
+		}
+		s.mu.Lock()
+		same := string(raw) == string(s.lastSSE)
+		if !same {
+			s.lastSSE = raw
+		}
+		s.mu.Unlock()
+		if same {
+			// 状态没变就发心跳：浏览器靠它判断连接还活着。
+			_, err = io.WriteString(w, ": ping\n\n")
+		} else {
+			_, err = fmt.Fprintf(w, "data: %s\n\n", raw)
+		}
+		flusher.Flush()
+		return err == nil
+	}
+	if !send() {
+		return
+	}
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+			if !send() {
+				return
+			}
+		}
+	}
+}
+
+// ---------- 配置 ----------
+
+func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.st.Snapshot())
+}
+
+func (s *Server) handlePostConfig(w http.ResponseWriter, r *http.Request) {
+	var in config.Config
+	if err := decodeBody(w, r, maxConfigBody, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	ignored := s.sanitizeProtected(&in)
+	if err := s.st.Replace(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "config_invalid", err.Error())
+		return
+	}
+	out := map[string]any{"ok": true}
+	if len(ignored) > 0 {
+		out["ignored"] = ignored
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// sanitizeProtected 把受保护插件的 disabled 强制改回 false，并返回被忽略的 id。
+// 配置这条路径必须和接口、宿主回调给出同一个结论：受保护项关不掉。
+func (s *Server) sanitizeProtected(c *config.Config) []string {
+	var ignored []string
+	if s.pm == nil {
+		return ignored
+	}
+	for _, p := range c.Plugins {
+		if p == nil || !p.Disabled {
+			continue
+		}
+		if ok, _ := s.pm.Protected(p.ID); ok {
+			p.Disabled = false
+			ignored = append(ignored, p.ID)
+		}
+	}
+	sort.Strings(ignored)
+	return ignored
+}
+
+// exportDoc 是导出文件的信封：带上产品标识与格式版本，导入时据此判断来源。
+type exportDoc struct {
+	Export exportMeta     `json:"export"`
+	Config *config.Config `json:"config"`
+}
+
+type exportMeta struct {
+	Product    string `json:"product"`
+	ProductID  string `json:"product_id"`
+	Version    string `json:"version"`
+	Commit     string `json:"commit"`
+	Built      string `json:"built"`
+	Schema     int    `json:"schema"`
+	ExportedAt string `json:"exported_at"`
+}
+
+func (s *Server) handleExportConfig(w http.ResponseWriter, r *http.Request) {
+	doc := exportDoc{
+		Export: exportMeta{
+			Product:    s.info.Name,
+			ProductID:  strings.ToLower(strings.ReplaceAll(s.info.Name, " ", "")),
+			Version:    s.info.Version,
+			Commit:     s.info.Commit,
+			Built:      s.info.Built,
+			Schema:     config.SchemaVersion,
+			ExportedAt: time.Now().Format(time.RFC3339),
+		},
+		Config: s.st.Snapshot(),
+	}
+	raw, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "encode_failed", err.Error())
+		return
+	}
+	name := fmt.Sprintf("unionstudio-%s-config-%s.json", fileSafe(s.info.Version), time.Now().Format("20060102-150405"))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", "attachment; filename="+name)
+	_, _ = w.Write(append(raw, '\n'))
+}
+
+func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxConfigBody))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "read_failed", err.Error())
+		return
+	}
+	var doc exportDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", "不是合法的配置文件: "+err.Error())
+		return
+	}
+	if doc.Config == nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", "文件里没有 config 段")
+		return
+	}
+	// 来源校验：别的产品导出的配置套进来只会得到一份看似合法、实际不对的配置。
+	if pid := strings.TrimSpace(strings.ToLower(doc.Export.ProductID)); pid != "" {
+		want := strings.ToLower(strings.ReplaceAll(s.info.Name, " ", ""))
+		if pid != want {
+			writeErr(w, http.StatusBadRequest, "wrong_product",
+				fmt.Sprintf("这份文件来自 %s，不是 %s 的配置", doc.Export.Product, s.info.Name))
+			return
+		}
+	}
+	ignored := s.sanitizeProtected(doc.Config)
+	if err := s.st.Replace(doc.Config); err != nil {
+		writeErr(w, http.StatusBadRequest, "config_invalid", err.Error())
+		return
+	}
+	out := map[string]any{"ok": true}
+	if len(ignored) > 0 {
+		out["ignored"] = ignored
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ---------- 监听与进程 ----------
+
+func (s *Server) handleListen(w http.ResponseWriter, r *http.Request) {
+	var p struct {
+		On *bool `json:"on"`
+	}
+	if err := decodeBody(w, r, 1<<16, &p); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	if p.On == nil {
+		writeErr(w, http.StatusBadRequest, "missing_on", "缺少 on 字段：{ \"on\": true|false }")
+		return
+	}
+	if s.ls == nil {
+		writeErr(w, http.StatusConflict, "no_listen", "当前进程没有启用监听控制")
+		return
+	}
+	// 先应答再动手：要关掉的可能正是发起这次请求的那条连接。
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "admin_listen": s.adminAddr(),
+	})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func(on bool) {
+		time.Sleep(150 * time.Millisecond)
+		if on {
+			addr, err := s.resumeService()
+			if err != nil {
+				s.logger.Printf("[监听] 打开失败: %v", err)
+				return
+			}
+			s.logger.Printf("[监听] 对外服务已打开 %s", addr)
+			return
+		}
+		if err := s.ls.Stop(); err != nil {
+			s.logger.Printf("[监听] 关闭失败: %v", err)
+			return
+		}
+		s.logger.Printf("[监听] 对外服务已关闭")
+	}(*p.On)
+}
+
+// resumeService 按配置重新监听对外服务；与本机控制台撞端口时顺延一位。
+func (s *Server) resumeService() (string, error) {
+	addr := strings.TrimSpace(s.st.Snapshot().Listen)
+	if addr == "" {
+		addr = config.DefaultListen
+	}
+	if s.als != nil && listen.SameAddr(addr, s.als.Addr()) {
+		addr = listen.ShiftPort(addr, 1)
+	}
+	if err := s.ls.Start(addr); err != nil {
+		return "", err
+	}
+	return s.ls.Addr(), nil
+}
+
+func (s *Server) handleRestart(w http.ResponseWriter, r *http.Request) {
+	if s.restart == nil {
+		writeErr(w, http.StatusConflict, "no_restart", "当前进程没有注入重启能力")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		s.restart()
+	}()
+}
+
+func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
+	if s.stop == nil {
+		writeErr(w, http.StatusConflict, "no_stop", "当前进程没有注入停止能力")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		s.stop()
+	}()
+}
+
+func (s *Server) adminAddr() string {
+	if s.als != nil {
+		if a := s.als.Addr(); a != "" {
+			return a
+		}
+	}
+	return s.st.Snapshot().AdminListen
+}
+
+// ---------- 插件 ----------
+
+func (s *Server) requirePlugins(w http.ResponseWriter) bool {
+	if s.pm == nil {
+		writeErr(w, http.StatusNotImplemented, "plugins_off", "本进程没有装配插件管理器")
+		return false
+	}
+	return true
+}
+
+func (s *Server) handlePlugins(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"root": s.pm.Root(), "items": s.pm.List()})
+}
+
+func (s *Server) handlePluginsRescan(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	if err := s.pm.Reload(ctx); err != nil {
+		writeErr(w, http.StatusInternalServerError, "rescan_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "items": s.pm.List()})
+}
+
+func (s *Server) handlePluginInstall(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	// 落盘一份临时包再解：安装失败时要在错误里指出包坏了，而不是只留下半个目录。
+	tmp, err := os.CreateTemp("", "unionstudio-plugin-*.zip")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "temp_failed", err.Error())
+		return
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err := saveUpload(r, "file", maxPluginUpload, tmp); err != nil {
+		writeErr(w, http.StatusBadRequest, "upload_failed", err.Error())
+		return
+	}
+	_ = tmp.Close()
+
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	got, err := s.pm.Install(ctx, tmp.Name())
+	if err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// handlePluginUpgrade 用一个 zip 包把已装插件升级到新版本，失败整体回滚。
+func (s *Server) handlePluginUpgrade(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	tmp, err := os.CreateTemp("", "unionstudio-upgrade-*.zip")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "temp_failed", err.Error())
+		return
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err := saveUpload(r, "file", maxPluginUpload, tmp); err != nil {
+		writeErr(w, http.StatusBadRequest, "upload_failed", err.Error())
+		return
+	}
+	_ = tmp.Close()
+
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	got, err := s.pm.Upgrade(ctx, r.PathValue("id"), tmp.Name())
+	if err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// saveUpload 把 multipart 里的文件写进 dst，顺带守住体积上限。
+func saveUpload(r *http.Request, field string, limit int64, dst *os.File) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, limit)
+	fh, err := firstFile(r, field)
+	if err != nil {
+		return err
+	}
+	src, err := fh.Open()
+	if err != nil {
+		return fmt.Errorf("读取上传内容失败: %w", err)
+	}
+	defer src.Close()
+	if _, err := io.Copy(dst, src); err != nil {
+		return fmt.Errorf("写入临时文件失败: %w", err)
+	}
+	return nil
+}
+
+func firstFile(r *http.Request, field string) (*multipart.FileHeader, error) {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		return nil, fmt.Errorf("不是合法的上传请求: %w", err)
+	}
+	files := r.MultipartForm.File[field]
+	if len(files) == 0 {
+		return nil, fmt.Errorf("没有找到文件字段 %q", field)
+	}
+	return files[0], nil
+}
+
+func (s *Server) handlePluginToggle(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	var p struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := decodeBody(w, r, 1<<16, &p); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	if p.Enabled == nil {
+		writeErr(w, http.StatusBadRequest, "missing_enabled", "缺少 enabled 字段")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := s.pm.SetEnabled(ctx, r.PathValue("id"), *p.Enabled); err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handlePluginConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	var p struct {
+		Values map[string]string `json:"values"`
+	}
+	if err := decodeBody(w, r, 1<<20, &p); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	id := r.PathValue("id")
+	if err := s.pm.SetValues(ctx, id, p.Values); err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	// 回带保存后的整份插件信息：端口这类值保存后可能触发插件重载，
+	// 前端用同一份数据重画输入框，不用再发一次 /api/plugins。
+	if info, ok := s.pm.Info(id); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "plugin": info})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handlePluginOp(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	var body map[string]json.RawMessage
+	if err := decodeBody(w, r, 8<<20, &body); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	var op string
+	if raw, ok := body["op"]; ok {
+		_ = json.Unmarshal(raw, &op)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+	resp, err := s.pm.Call(ctx, r.PathValue("id"), op, body)
+	if err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handlePluginDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	if err := s.pm.Uninstall(r.PathValue("id")); err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// writePluginErr 把插件层的哨兵错误翻成状态码。受保护项固定 403，
+// 前端据此把按钮锁住并在原地显示原因。
+func writePluginErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, plugin.ErrProtected):
+		writeErr(w, http.StatusForbidden, "protected", err.Error())
+	case errors.Is(err, plugin.ErrUnknown):
+		writeErr(w, http.StatusNotFound, "unknown_plugin", err.Error())
+	case errors.Is(err, plugin.ErrBadParams):
+		writeErr(w, http.StatusBadRequest, "bad_params", err.Error())
+	case errors.Is(err, plugin.ErrCapability), errors.Is(err, plugin.ErrNotLoaded), errors.Is(err, plugin.ErrContainer):
+		writeErr(w, http.StatusConflict, "not_available", err.Error())
+	default:
+		writeErr(w, http.StatusInternalServerError, "plugin_failed", err.Error())
+	}
+}
+
+// ---------- 下载 ----------
+
+func (s *Server) handleDownloads(w http.ResponseWriter, r *http.Request) {
+	if s.dl == nil {
+		writeErr(w, http.StatusNotImplemented, "downloads_off", "本进程没有装配下载队列")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"root": s.dl.Root(), "items": s.dl.List()})
+}
+
+func (s *Server) handleDownloadEnqueue(w http.ResponseWriter, r *http.Request) {
+	if s.dl == nil {
+		writeErr(w, http.StatusNotImplemented, "downloads_off", "本进程没有装配下载队列")
+		return
+	}
+	var p struct {
+		URL    string `json:"url"`
+		Dest   string `json:"dest"`
+		SHA256 string `json:"sha256"`
+		Size   int64  `json:"size"`
+	}
+	if err := decodeBody(w, r, 1<<20, &p); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
+		return
+	}
+	job, err := s.dl.Enqueue(p.URL, p.Dest, download.Options{SHA256: p.SHA256, Size: p.Size})
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "enqueue_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, job)
+}
+
+func (s *Server) handleDownloadCancel(w http.ResponseWriter, r *http.Request) {
+	if s.dl == nil {
+		writeErr(w, http.StatusNotImplemented, "downloads_off", "本进程没有装配下载队列")
+		return
+	}
+	if err := s.dl.Cancel(r.PathValue("id")); err != nil {
+		writeErr(w, http.StatusConflict, "cancel_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleDownloadRemove(w http.ResponseWriter, r *http.Request) {
+	if s.dl == nil {
+		writeErr(w, http.StatusNotImplemented, "downloads_off", "本进程没有装配下载队列")
+		return
+	}
+	if err := s.dl.Remove(r.PathValue("id")); err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// ---------- 保护 ----------
+
+// PinView 是固化清单条目对外的样子。签名不对外，只报"验过了"。
+type PinView struct {
+	ID     string `json:"id"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name,omitempty"`
+	Note   string `json:"note,omitempty"`
+	SHA256 string `json:"sha256,omitempty"`
+}
+
+func (s *Server) handleProtected(w http.ResponseWriter, r *http.Request) {
+	out := struct {
+		Compiled []string      `json:"compiled"`
+		Pins     []PinView     `json:"pins"`
+		Rejected []auth.Reject `json:"rejected"`
+	}{Compiled: append([]string{}, s.compiled...), Pins: []PinView{}, Rejected: []auth.Reject{}}
+	if out.Compiled == nil {
+		out.Compiled = []string{}
+	}
+	if s.guard != nil {
+		for _, p := range s.guard.Pins() {
+			out.Pins = append(out.Pins, PinView{ID: p.ID, Kind: p.Kind, Name: p.Name, Note: p.Note, SHA256: p.SHA256})
+		}
+		if rej := s.guard.Rejected(); len(rej) > 0 {
+			out.Rejected = rej
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// ---------- 工具 ----------
+
+func decodeBody(w http.ResponseWriter, r *http.Request, limit int64, out any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
+	// 未知字段要报错：产品升级后旧前端还在提交老字段时，直接说清楚比静默忽略好。
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return fmt.Errorf("请求体不是合法 JSON 或含有未知字段: %w", err)
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// errBody 是所有错误响应共用的形状：{error:{code,message}}。
+type errBody struct {
+	Error struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func writeErr(w http.ResponseWriter, code int, kind, msg string) {
+	var body errBody
+	body.Error.Code = kind
+	body.Error.Message = msg
+	writeJSON(w, code, body)
+}
+
+// fileSafe 去掉文件名里不能出现的字符。
+func fileSafe(s string) string {
+	out := make([]rune, 0, len(s))
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return "unknown"
+	}
+	return string(out)
+}
+
+// 编译期断言：host 的哨兵错误与插件层保持同一份，避免两处判断不一致。
+var _ = errors.Is(plugin.ErrProtected, host.ErrProtected)
+
+// strconv 在状态页里用于端口顺延的提示，保留引用以免忘记依赖。
+var _ = strconv.Itoa

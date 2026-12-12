@@ -1,0 +1,26 @@
+<section class="page" id="page-plugins">
+  <div class="toolbar">
+    <button class="primary" id="pl-install-btn" data-i18n="plugins.install"></button>
+    <input type="file" id="pl-install-file" accept=".zip" hidden>
+    <button id="pl-rescan-btn" data-i18n="plugins.rescan"></button>
+  </div>
+
+  <!-- 安装失败的后端原文常驻在工具栏下方，不做一次性 toast -->
+  <div class="inline-error" id="pl-error" role="alert" hidden></div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th data-i18n="plugins.col.id"></th>
+          <th data-i18n="plugins.col.name"></th>
+          <th data-i18n="plugins.col.status"></th>
+          <th data-i18n="plugins.col.capable"></th>
+          <th data-i18n="plugins.col.actions"></th>
+        </tr>
+      </thead>
+      <tbody id="pl-tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty-line" id="pl-empty" hidden data-i18n="plugins.empty"></div>
+</section>

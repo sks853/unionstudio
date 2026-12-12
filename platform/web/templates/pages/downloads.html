@@ -1,0 +1,45 @@
+<section class="page" id="page-downloads">
+  <form class="panel form" id="dl-form" novalidate>
+    <div class="panel-head" data-i18n="downloads.new_title"></div>
+    <div class="form-grid">
+      <label>
+        <span data-i18n="downloads.f.url"></span>
+        <input name="url" type="url" required>
+      </label>
+      <label>
+        <span data-i18n="downloads.f.dest"></span>
+        <input name="dest" type="text" required>
+      </label>
+      <label>
+        <span data-i18n="downloads.f.sha256"></span>
+        <input name="sha256" type="text" autocomplete="off">
+      </label>
+      <label>
+        <span data-i18n="downloads.f.size"></span>
+        <input name="size" type="number" min="0" step="1">
+      </label>
+    </div>
+    <div class="row-actions">
+      <button class="primary" type="submit" data-i18n="downloads.f.submit"></button>
+    </div>
+  </form>
+
+  <div class="inline-error" id="dl-error" role="alert" hidden></div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th data-i18n="downloads.col.id"></th>
+          <th data-i18n="downloads.col.dest"></th>
+          <th data-i18n="downloads.col.progress"></th>
+          <th data-i18n="downloads.col.state"></th>
+          <th data-i18n="downloads.col.reason"></th>
+          <th data-i18n="downloads.col.actions"></th>
+        </tr>
+      </thead>
+      <tbody id="dl-tbody"></tbody>
+    </table>
+  </div>
+  <div class="empty-line" id="dl-empty" hidden data-i18n="downloads.empty"></div>
+</section>
