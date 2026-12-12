@@ -1,0 +1,19 @@
+{
+  "id": "http-dl",
+  "name": "HTTP 下载",
+  "version": "1.0.0",
+  "description": "把 http/https 地址交给平台下载队列，落盘在插件自己的目录里，控制台下载浮层可见。",
+  "kind": "service",
+  "entry": "http-dl.exe",
+  "ui": { "mode": "custom" },
+  "capabilities": ["download"],
+  "service": {
+    "ports": [
+      { "name": "http", "label": "HTTP 端口", "default": 8091 }
+    ],
+    "mounts": [
+      { "path": "/plugin/http-dl", "port": "http" }
+    ],
+    "heartbeat_sec": 15
+  }
+}

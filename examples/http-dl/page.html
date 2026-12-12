@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTTP 下载</title>
+<style>
+  :root{
+    --bg:#0b0e13; --panel:#131a22; --panel2:#18212c; --line:#232e3b; --line2:#2c3948;
+    --txt:#e6edf6; --dim:#9aa8bb; --dim2:#6f7f93; --accent:#4c8dff; --ok:#3ddc84; --err:#ff6b6b; --warn:#ffc457;
+    --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:18px 16px 28px}
+  h1{margin:0 0 14px;font-size:15px;font-weight:600;letter-spacing:.2px}
+  form{display:flex;flex-direction:column;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .grid{display:grid;grid-template-columns:1fr 200px;gap:9px}
+  input{width:100%;background:var(--bg);color:var(--txt);border:1px solid var(--line2);border-radius:6px;padding:7px 9px;font-size:12px;font-family:inherit}
+  input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(76,141,255,.16)}
+  label{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}
+  .row{display:flex;align-items:center;gap:8px}
+  button{font:inherit;font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--txt);cursor:pointer}
+  button:hover{border-color:var(--line2);background:#1e2834}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:disabled{opacity:.55;cursor:default}
+  button.mini{padding:2px 7px;font-size:11px;background:transparent}
+  .err{color:var(--err);font-size:11.5px;min-height:16px}
+  .list{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+  .job{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}
+  .head{display:flex;align-items:center;gap:8px}
+  .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+  .spacer{flex:1}
+  .st{font-size:11px;color:var(--dim2);flex:none}
+  .st.ok{color:var(--ok)} .st.bad{color:var(--err)}
+  .bar{height:5px;border-radius:4px;background:var(--panel2);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#3ddc84);transition:width .3s}
+  .bar i.ok{background:var(--ok)} .bar i.bad{background:var(--err)}
+  .meta{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--dim2);font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .joberr{font-size:11px;color:var(--err);word-break:break-all}
+  .empty{color:var(--dim2);font-size:12px;padding:18px 0;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HTTP 下载</h1>
+
+  <form id="f">
+    <div>
+      <label for="url">下载地址</label>
+      <input id="url" name="url" type="text" autocomplete="off" placeholder="https://…" required>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="name">文件名</label>
+        <input id="name" name="name" type="text" autocomplete="off" placeholder="留空取地址末段">
+      </div>
+      <div>
+        <label for="sha256">sha256</label>
+        <input id="sha256" name="sha256" type="text" autocomplete="off" placeholder="可空">
+      </div>
+    </div>
+    <div class="row">
+      <button class="primary" type="submit" id="go">开始下载</button>
+      <span class="err" id="err"></span>
+    </div>
+  </form>
+
+  <div class="list" id="list"></div>
+</div>
+
+<script>
+(function () {
+  var list = document.getElementById('list');
+  var errBox = document.getElementById('err');
+  var go = document.getElementById('go');
+  var rows = {};
+
+  var ST = { queued: '排队', running: '下载中', paused: '已暂停', done: '完成', failed: '失败', canceled: '已取消' };
+
+  function base(p) {
+    var s = String(p || '');
+    var i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+    return i >= 0 ? s.slice(i + 1) : s;
+  }
+
+  function fmtBytes(n) {
+    n = n || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 * 1024 * 1024) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function build(id) {
+    var box = document.createElement('div');
+    box.className = 'job';
+    var head = document.createElement('div');
+    head.className = 'head';
+    var name = document.createElement('span');
+    name.className = 'name';
+    var spacer = document.createElement('span');
+    spacer.className = 'spacer';
+    var st = document.createElement('span');
+    st.className = 'st';
+    head.appendChild(name); head.appendChild(spacer); head.appendChild(st);
+
+    var bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.appendChild(document.createElement('i'));
+
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    var pct = document.createElement('span');
+    var cancel = document.createElement('button');
+    cancel.className = 'mini';
+    cancel.type = 'button';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', async function () {
+      cancel.disabled = true;
+      try {
+        var res = await fetch('api/jobs/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
+        if (!res.ok) showErr((await res.json()).error || '取消失败');
+      } catch (e) { showErr(String(e)); }
+      cancel.disabled = false;
+      tick();
+    });
+    meta.appendChild(pct); meta.appendChild(spacer.cloneNode()); meta.appendChild(cancel);
+
+    var jobErr = document.createElement('div');
+    jobErr.className = 'joberr';
+    jobErr.hidden = true;
+
+    box.appendChild(head); box.appendChild(bar); box.appendChild(meta); box.appendChild(jobErr);
+    return { box: box, name: name, st: st, fill: bar.firstChild, pct: pct, cancel: cancel, err: jobErr };
+  }
+
+  function showErr(msg) { errBox.textContent = msg || ''; }
+
+  function apply(j) {
+    var r = rows[j.id] || (rows[j.id] = build(j.id));
+    r.name.textContent = base(j.dest) || j.url;
+    r.name.title = j.dest || j.url || '';
+    r.st.textContent = ST[j.state] || j.state;
+    r.st.className = 'st' + (j.state === 'done' ? ' ok' : (j.state === 'failed' || j.state === 'canceled') ? ' bad' : '');
+    var p = 0;
+    if (j.total > 0) p = Math.min(100, Math.round(j.done / j.total * 100));
+    else if (j.state === 'done') p = 100;
+    r.fill.style.width = p + '%';
+    r.fill.className = j.state === 'done' ? 'ok' : (j.state === 'failed' || j.state === 'canceled' ? 'bad' : '');
+    r.pct.textContent = j.total > 0
+      ? p + '%  ' + fmtBytes(j.done) + ' / ' + fmtBytes(j.total)
+      : fmtBytes(j.done);
+    r.cancel.hidden = !(j.state === 'queued' || j.state === 'running');
+    if (j.err) { r.err.textContent = j.err; r.err.hidden = false; } else { r.err.hidden = true; }
+    return r;
+  }
+
+  async function tick() {
+    try {
+      var res = await fetch('api/jobs', { cache: 'no-store' });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || '读取任务失败');
+      var items = data.items || [];
+      if (!items.length) {
+        list.textContent = '';
+        rows = {};
+        var e = document.createElement('div');
+        e.className = 'empty';
+        e.textContent = '还没有任务';
+        list.appendChild(e);
+        return;
+      }
+      if (list.firstChild && list.firstChild.className === 'empty') list.textContent = '';
+      var seen = {};
+      items.forEach(function (j) {
+        seen[j.id] = true;
+        var r = apply(j);
+        if (!r.box.isConnected) list.appendChild(r.box);
+      });
+      Object.keys(rows).forEach(function (id) {
+        if (!seen[id]) { rows[id].box.remove(); delete rows[id]; }
+      });
+      showErr('');
+    } catch (e) {
+      showErr(e.message || String(e));
+    }
+  }
+
+  document.getElementById('f').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var body = {
+      url: document.getElementById('url').value.trim(),
+      name: document.getElementById('name').value.trim(),
+      sha256: document.getElementById('sha256').value.trim(),
+      size: 0
+    };
+    if (!body.url) return;
+    go.disabled = true;
+    try {
+      var res = await fetch('api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      var data = await res.json();
+      if (!res.ok) throw new Error(data.error || '入队失败');
+      document.getElementById('f').reset();
+      showErr('');
+      await tick();
+    } catch (e) {
+      showErr(e.message || String(e));
+    }
+    go.disabled = false;
+  });
+
+  tick();
+  setInterval(tick, 1200);
+})();
+</script>
+</body>
+</html>
