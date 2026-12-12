@@ -15,7 +15,8 @@
   // 取文案：字典缺键时返回键名本身，便于在界面上发现漏翻，而不是静默空白。
   // vars 用于 {占位符} 插值，例如 t('plugins.protocol', {ver: 2})。
   function t(key, vars) {
-    var dict = (window.__i18n && window.__i18n[lang]) || {};
+    // __i18n 是后端按当前语言合并好的一层扁平字典（缺项已用中文补齐），不再按语言分层。
+    var dict = window.__i18n || {};
     var s = dict[key] != null ? dict[key] : key;
     if (vars) {
       Object.keys(vars).forEach(function (k) {
@@ -138,7 +139,7 @@
     var key = btn.getAttribute('data-help');
     var title = t(key);
     var bodyKey = key + '_text';
-    var dict = (window.__i18n && window.__i18n[lang]) || {};
+    var dict = window.__i18n || {};
     var body = dict[bodyKey] || title;
     openModal({ title: title, body: body });
   }
@@ -181,6 +182,12 @@
   function setText(id, value) {
     var el = document.getElementById(id);
     if (el) el.textContent = value == null ? '-' : String(value);
+  }
+
+  // 表单控件要写 value，写 textContent 不会显示。
+  function setValue(id, value) {
+    var el = document.getElementById(id);
+    if (el) el.value = value == null ? '' : String(value);
   }
 
   function setChecked(id, checked) {
@@ -956,11 +963,11 @@
       setText('st-admin', cfg.admin_listen);
       setText('st-service', cfg.listen);
       setChecked('st-log-enabled', !!(cfg.log && cfg.log.enabled));
-      setText('st-log-dir', cfg.log && cfg.log.dir);
-      setText('st-log-size', cfg.log && cfg.log.max_size_mb);
-      setText('st-log-days', cfg.log && cfg.log.keep_days);
-      setText('st-dl-dir', cfg.download && cfg.download.dir);
-      setText('st-dl-parallel', cfg.download && cfg.download.parallel);
+      setValue('st-log-dir', cfg.log && cfg.log.dir);
+      setValue('st-log-size', cfg.log && cfg.log.max_size_mb);
+      setValue('st-log-days', cfg.log && cfg.log.keep_days);
+      setValue('st-dl-dir', cfg.download && cfg.download.dir);
+      setValue('st-dl-parallel', cfg.download && cfg.download.parallel);
     }
 
     async function load() {
@@ -970,27 +977,28 @@
       } catch (e) { showError(e.message); }
     }
 
-    // 把界面上的编辑项组装回完整配置；plugins 段原样保留，不在此改动。
+    // 把界面上的编辑项组装回完整配置；以加载到的配置为基线，只覆盖界面上真正可编辑的字段。
+    // 共享根、更新源这些不在此页编辑的段落必须原样带回去，否则保存一次就把它们清空。
     function collectConfig() {
       var num = function (id, fallback) {
         var v = parseInt(document.getElementById(id).value, 10);
         return isNaN(v) ? fallback : v;
       };
-      return {
-        listen: draft.listen,
-        admin_listen: draft.admin_listen,
-        log: {
-          enabled: document.getElementById('st-log-enabled').checked,
-          dir: document.getElementById('st-log-dir').value.trim(),
-          max_size_mb: num('st-log-size', 0),
-          keep_days: num('st-log-days', 0)
-        },
-        download: {
-          dir: document.getElementById('st-dl-dir').value.trim(),
-          parallel: num('st-dl-parallel', 2)
-        },
-        plugins: draft.plugins || []
+      var next = JSON.parse(JSON.stringify(draft || {}));
+      next.listen = draft.listen;
+      next.admin_listen = draft.admin_listen;
+      next.log = {
+        enabled: document.getElementById('st-log-enabled').checked,
+        dir: document.getElementById('st-log-dir').value.trim(),
+        max_size_mb: num('st-log-size', 0),
+        keep_days: num('st-log-days', 0)
       };
+      next.download = {
+        dir: document.getElementById('st-dl-dir').value.trim(),
+        parallel: num('st-dl-parallel', 2)
+      };
+      next.plugins = draft.plugins || [];
+      return next;
     }
 
     // 监听地址弹层：kind=admin 改 admin_listen，kind=service 改 listen。
@@ -1309,6 +1317,8 @@
     }
 
     loadUpdate();
+    // 表单回填要显式拉一次配置：只靠 status 事件拿不到 log/download 这些段落。
+    load();
   }
 
   // ================= 固化保护页 =================
