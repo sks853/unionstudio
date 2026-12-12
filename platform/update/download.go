@@ -37,6 +37,8 @@ func (m *Manager) Download(ctx context.Context, version string) (State, error) {
 	job, err := m.queue.Enqueue(asset.URL, dest, download.Options{
 		SHA256: asset.SHA256,
 		Size:   asset.Size,
+		Origin: download.OriginUpdate,
+		Label:  "v" + version,
 	})
 	if err != nil {
 		st.LastError = err.Error()

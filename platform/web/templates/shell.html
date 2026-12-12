@@ -41,11 +41,6 @@
       </nav>
 
       <div class="side-foot">
-        <div class="theme-seg" id="theme-seg" role="group" aria-label="theme">
-          <button type="button" data-theme-set="dark" title="深色" data-i18n-title="theme.dark">☾</button>
-          <button type="button" data-theme-set="light" title="浅色" data-i18n-title="theme.light">☀</button>
-          <button type="button" data-theme-set="system" title="跟随系统" data-i18n-title="theme.system">◐</button>
-        </div>
         <button type="button" class="dl-btn" id="dl-open" aria-haspopup="true" aria-controls="dl-pop">
           <span class="ico" aria-hidden="true">↓</span>
           <span data-i18n="dl.title"></span>
@@ -80,30 +75,27 @@
     </div>
   </div>
 
-  <!-- 下载中心：全局一个入口，队列对全部页面共用，不占任何页面的版面。 -->
+  <!-- 下载中心：全局一个入口，聚合用户下载、插件下载、升级包，不占任何页面的版面。 -->
   <div class="dl-pop" id="dl-pop" hidden>
     <div class="dl-pop-head">
       <h3 data-i18n="dl.title"></h3>
       <div class="spacer"></div>
-      <button type="button" class="mini" id="dl-new" data-i18n="dl.new"></button>
+      <button type="button" class="mini" id="dl-add" data-i18n="dl.add"></button>
       <button type="button" class="mini ghost" id="dl-close" aria-label="close">✕</button>
     </div>
-    <form class="dl-form" id="dl-form" hidden>
-      <input name="url" type="text" autocomplete="off" required placeholder="https://…" data-i18n-ph="dl.ph.url">
-      <input name="dest" type="text" autocomplete="off" data-i18n-ph="dl.ph.dest">
-      <div class="dl-form-row">
-        <input name="sha256" type="text" autocomplete="off" data-i18n-ph="dl.ph.sha">
-        <input name="size" type="number" min="0" step="1" data-i18n-ph="dl.ph.size">
-      </div>
-      <div class="row-actions">
-        <button class="primary mini" type="submit" data-i18n="dl.create"></button>
-      </div>
-      <div class="field-error" id="dl-error" hidden></div>
-    </form>
+    <div class="dl-tools">
+      <label class="dl-check"><input type="checkbox" id="dl-all"><span data-i18n="dl.select_all"></span></label>
+      <span class="dl-count" id="dl-count"></span>
+      <div class="spacer"></div>
+      <button type="button" class="mini ghost" id="dl-bulk-cancel" data-i18n="dl.bulk.cancel" disabled></button>
+      <button type="button" class="mini ghost" id="dl-bulk-unrecord" data-i18n="dl.bulk.unrecord" disabled></button>
+      <button type="button" class="mini danger" id="dl-bulk-delete" data-i18n="dl.bulk.delete" disabled></button>
+    </div>
     <div class="dl-pop-body">
       <div id="dl-list"></div>
       <div class="empty-line" id="dl-empty" hidden data-i18n="dl.empty"></div>
     </div>
+    <div class="field-error" id="dl-error" hidden></div>
   </div>
 
   <script>

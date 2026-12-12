@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -43,7 +44,9 @@ const (
 type Job struct {
 	ID        string    `json:"id"`
 	URL       string    `json:"url"`
-	Dest      string    `json:"dest"` // 相对 Store 根目录的路径，用 / 分隔
+	Dest      string    `json:"dest"`             // 相对 Store 根目录的路径，用 / 分隔
+	Origin    string    `json:"origin,omitempty"` // 任务来源：user / plugin / update
+	Label     string    `json:"label,omitempty"`  // 界面显示名；空则用 dest 末段
 	SHA256    string    `json:"sha256,omitempty"`
 	Size      int64     `json:"size,omitempty"`
 	Done      int64     `json:"done"`
@@ -56,11 +59,21 @@ type Job struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// Options 是入队时的附加参数；不落盘、不写日志。
+// 任务来源。用户主动下载才有「保存到哪」这回事；插件与升级包各自落在固定目录，
+// 界面上只报进度。
+const (
+	OriginUser   = "user"
+	OriginPlugin = "plugin"
+	OriginUpdate = "update"
+)
+
+// Options 是入队时的附加参数；Headers 不落盘、不写日志。
 type Options struct {
 	SHA256  string            // 期望的 sha256（小写 hex），空表示不校验
 	Size    int64             // 期望字节数，0 表示未知；给定时用于进度条和超限保护
 	Headers map[string]string // 附加请求头（如 Authorization），不落盘、不写日志
+	Origin  string            // 任务来源，空视为 user
+	Label   string            // 界面显示名，空则由 dest 末段推导
 }
 
 // persistedQueue 是落盘到 queue.json 的结构，单独留出一层便于后续加版本字段。
@@ -166,6 +179,10 @@ func (q *Queue) Enqueue(rawURL, dest string, opt Options) (Job, error) {
 			old.URL = rawURL
 			old.SHA256 = opt.SHA256
 			old.Size = opt.Size
+			old.Origin = originOf(opt.Origin)
+			if opt.Label != "" {
+				old.Label = opt.Label
+			}
 			old.State = StateQueued
 			old.Err = ""
 			old.Attempts = 0
@@ -183,6 +200,8 @@ func (q *Queue) Enqueue(rawURL, dest string, opt Options) (Job, error) {
 		ID:        newID(),
 		URL:       rawURL,
 		Dest:      dest,
+		Origin:    originOf(opt.Origin),
+		Label:     opt.Label,
 		SHA256:    opt.SHA256,
 		Size:      opt.Size,
 		State:     StateQueued,
@@ -251,9 +270,9 @@ func (q *Queue) Cancel(id string) error {
 	return nil
 }
 
-// Remove 删除任务记录；同时删除对应的 .part 临时文件。
-// 已落盘的最终文件是否保留由调用方决定，本包不碰最终文件。
-func (q *Queue) Remove(id string) error {
+// Remove 删除任务记录与对应的 .part 临时文件。removeFile 为 true 时把已经落盘的
+// 最终文件也一并删掉；为 false 时只清记录，文件留在原处。
+func (q *Queue) Remove(id string, removeFile bool) error {
 	q.mu.Lock()
 	j, ok := q.jobs[id]
 	if !ok {
@@ -268,13 +287,31 @@ func (q *Queue) Remove(id string) error {
 	delete(q.headers, id)
 	q.scheduleSaveLocked()
 	partAbs := filepath.Join(q.root, filepath.FromSlash(j.Dest)+".part")
+	destAbs := filepath.Join(q.root, filepath.FromSlash(j.Dest))
 	q.mu.Unlock()
 
 	// 临时文件可能本来就不存在，不存在不算错误。
 	if err := os.Remove(partAbs); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("删除临时文件失败: %w", err)
 	}
+	if !removeFile {
+		return nil
+	}
+	// 落盘文件同理：没下完就没有最终文件，不算错误。
+	if err := os.Remove(destAbs); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("删除文件失败: %w", err)
+	}
 	return nil
+}
+
+// originOf 归一任务来源；未标注的按用户下载处理。
+func originOf(origin string) string {
+	switch origin {
+	case OriginPlugin, OriginUpdate:
+		return origin
+	default:
+		return OriginUser
+	}
 }
 
 // Close 停止所有在跑任务并把状态落盘为 paused。可重复调用，第二次调用直接返回。
@@ -471,6 +508,14 @@ func (q *Queue) load() {
 		// 上次进程退出时正在跑的任务无法判断现场，统一恢复为 paused，等重新入队或续传。
 		if j.State == StateRunning {
 			j.State = StatePaused
+		}
+		// 老队列没有来源字段：插件下载落在 plugins/<id>/ 下，其余按用户下载算。
+		if j.Origin == "" {
+			if strings.HasPrefix(j.Dest, "plugins/") {
+				j.Origin = OriginPlugin
+			} else {
+				j.Origin = OriginUser
+			}
 		}
 		q.jobs[j.ID] = j
 		q.byDest[j.Dest] = j

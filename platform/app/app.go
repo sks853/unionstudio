@@ -453,7 +453,12 @@ func (d *downloadAdapter) Enqueue(pluginID, url, dest, sha256 string, size int64
 	if pluginID != "" {
 		dest = "plugins/" + pluginID + "/" + dest
 	}
-	job, err := d.q.Enqueue(url, dest, download.Options{SHA256: sha256, Size: size})
+	job, err := d.q.Enqueue(url, dest, download.Options{
+		SHA256: sha256,
+		Size:   size,
+		Origin: download.OriginPlugin,
+		Label:  pluginID,
+	})
 	if err != nil {
 		return host.Job{}, err
 	}

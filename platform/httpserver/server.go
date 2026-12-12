@@ -906,6 +906,7 @@ func (s *Server) handleDownloadEnqueue(w http.ResponseWriter, r *http.Request) {
 	var p struct {
 		URL    string `json:"url"`
 		Dest   string `json:"dest"`
+		Name   string `json:"name"`
 		SHA256 string `json:"sha256"`
 		Size   int64  `json:"size"`
 	}
@@ -913,7 +914,14 @@ func (s *Server) handleDownloadEnqueue(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
 		return
 	}
-	job, err := s.dl.Enqueue(p.URL, p.Dest, download.Options{SHA256: p.SHA256, Size: p.Size})
+	// 控制台入队的任务一律记为「用户下载」：只有这类任务才谈得上保存到哪，
+	// 插件与升级包各自走固定目录，不从这条接口进来。
+	job, err := s.dl.Enqueue(p.URL, p.Dest, download.Options{
+		SHA256: p.SHA256,
+		Size:   p.Size,
+		Origin: download.OriginUser,
+		Label:  p.Name,
+	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "enqueue_failed", err.Error())
 		return
@@ -933,12 +941,15 @@ func (s *Server) handleDownloadCancel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// handleDownloadRemove 支持两种删除：默认只移除队列记录（文件留在原处），
+// ?file=1 时连已落盘的文件一起删掉。
 func (s *Server) handleDownloadRemove(w http.ResponseWriter, r *http.Request) {
 	if s.dl == nil {
 		writeErr(w, http.StatusNotImplemented, "downloads_off", "本进程没有装配下载队列")
 		return
 	}
-	if err := s.dl.Remove(r.PathValue("id")); err != nil {
+	removeFile := r.URL.Query().Get("file") == "1"
+	if err := s.dl.Remove(r.PathValue("id"), removeFile); err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", err.Error())
 		return
 	}

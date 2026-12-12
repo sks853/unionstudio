@@ -294,16 +294,23 @@
     var pop = document.getElementById('dl-pop');
     var openBtn = document.getElementById('dl-open');
     var closeBtn = document.getElementById('dl-close');
-    var newBtn = document.getElementById('dl-new');
-    var form = document.getElementById('dl-form');
+    var addBtn = document.getElementById('dl-add');
     var list = document.getElementById('dl-list');
     var empty = document.getElementById('dl-empty');
     var badge = document.getElementById('dl-badge');
     var errBox = document.getElementById('dl-error');
+    var allBox = document.getElementById('dl-all');
+    var countBox = document.getElementById('dl-count');
+    var bulkCancel = document.getElementById('dl-bulk-cancel');
+    var bulkUnrecord = document.getElementById('dl-bulk-unrecord');
+    var bulkDelete = document.getElementById('dl-bulk-delete');
     if (!pop || !openBtn) return;
 
     var timer = null;
     var open = false;
+    var items = [];
+    var picked = {};   // id -> true，只记选择，不重建行
+    var rootDir = '';
 
     function showError(msg) {
       if (!errBox) return;
@@ -321,6 +328,18 @@
       return '';
     }
 
+    function origin(j) {
+      return j.origin === 'plugin' || j.origin === 'update' ? j.origin : 'user';
+    }
+
+    // 插件下载与升级包各自落在固定目录，界面上不显示路径，只报进度。
+    function destText(j) {
+      if (origin(j) !== 'user' || !j.dest) return '';
+      if (!rootDir) return j.dest;
+      var sep = rootDir.indexOf('\\') >= 0 ? '\\' : '/';
+      return rootDir.replace(/[\\/]+$/, '') + sep + j.dest.split('/').join(sep);
+    }
+
     function findRow(id) {
       for (var i = 0; i < list.children.length; i++) {
         if (list.children[i].getAttribute('data-dl-row') === id) return list.children[i];
@@ -328,13 +347,33 @@
       return null;
     }
 
+    function rowBtn(id, act, text, danger) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mini ghost' + (danger ? ' danger' : '');
+      b.setAttribute('data-dl-id', id);
+      b.setAttribute('data-dl-act', act);
+      b.textContent = text;
+      return b;
+    }
+
     function buildRow(j) {
       var row = el('div', 'dl-item');
       row.setAttribute('data-dl-row', j.id);
 
       var top = el('div', 'dl-item-head');
-      top.appendChild(el('span', 'dl-item-name', j.dest || j.url || j.id));
+      var check = document.createElement('input');
+      check.type = 'checkbox';
+      check.className = 'dl-pick';
+      check.setAttribute('data-dl-pick', j.id);
+      top.appendChild(check);
+      top.appendChild(el('span', 'dl-item-name', j.label || j.dest || j.url || j.id));
+      var tag = el('span', 'dl-tag ' + origin(j), '');
+      top.appendChild(tag);
+      top.appendChild(el('div', 'spacer'));
       top.appendChild(el('span', 'dl-item-state', ''));
+      var act = el('div', 'dl-item-act');
+      top.appendChild(act);
       row.appendChild(top);
 
       var bar = el('div', 'bar');
@@ -343,21 +382,13 @@
 
       var meta = el('div', 'dl-item-meta');
       meta.appendChild(el('span', 'mono pct', ''));
-      meta.appendChild(el('span', 'mono dl-url', j.url || ''));
+      var dest = el('span', 'mono dl-dest', '');
+      meta.appendChild(dest);
       row.appendChild(meta);
 
       var err = el('div', 'dl-item-err');
       err.hidden = true;
       row.appendChild(err);
-
-      var act = el('div', 'dl-item-act');
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'mini ghost';
-      btn.setAttribute('data-dl-id', j.id);
-      btn.setAttribute('data-dl-act', '');
-      act.appendChild(btn);
-      row.appendChild(act);
       return row;
     }
 
@@ -366,6 +397,11 @@
       st.textContent = stateLabel(j.state);
       st.className = 'dl-item-state ' + stateClass(j.state);
 
+      var tag = row.querySelector('.dl-tag');
+      var o = origin(j);
+      tag.className = 'dl-tag ' + o;
+      tag.textContent = t('dl.origin.' + o);
+
       var fill = row.querySelector('.bar i');
       var pct = 0;
       if (j.total && j.total > 0) pct = Math.min(100, Math.round(j.done / j.total * 100));
@@ -373,13 +409,12 @@
       fill.style.width = pct + '%';
       fill.className = stateClass(j.state);
 
-      var prog = row.querySelector('.pct');
-      prog.textContent = j.total && j.total > 0
-        ? j.done + ' / ' + j.total + ' (' + pct + '%)'
-        : t('downloads.bytes') + ' ' + (j.done || 0);
+      row.querySelector('.pct').textContent = pct + '%';
 
-      var url = row.querySelector('.dl-url');
-      url.textContent = j.url || '';
+      var dest = row.querySelector('.dl-dest');
+      var dt = destText(j);
+      dest.textContent = dt;
+      dest.hidden = !dt;
 
       var err = row.querySelector('.dl-item-err');
       if (j.err) {
@@ -389,14 +424,40 @@
         err.hidden = true;
       }
 
-      var btn = row.querySelector('[data-dl-act]');
-      var cancellable = j.state === 'queued' || j.state === 'running';
-      btn.setAttribute('data-dl-act', cancellable ? 'cancel' : 'delete');
-      btn.textContent = cancellable ? t('downloads.act.cancel') : t('downloads.act.delete');
-      btn.classList.toggle('danger', !cancellable);
+      // 行内动作按状态给：进行中可取消，任何记录都可移除，已完成的才谈得上删文件。
+      var act = row.querySelector('.dl-item-act');
+      var want = [];
+      if (j.state === 'queued' || j.state === 'running') want.push(['cancel', t('downloads.act.cancel'), false]);
+      want.push(['unrecord', t('dl.act.unrecord'), false]);
+      if (j.state === 'done') want.push(['delete', t('dl.act.delete'), true]);
+      var sig = want.map(function (w) { return w[0]; }).join(',');
+      if (act.getAttribute('data-sig') !== sig) {
+        act.textContent = '';
+        want.forEach(function (w) { act.appendChild(rowBtn(j.id, w[0], w[1], w[2])); });
+        act.setAttribute('data-sig', sig);
+      }
     }
 
-    function render(items) {
+    function syncBulk() {
+      var ids = Object.keys(picked);
+      var n = 0;
+      ids.forEach(function (id) {
+        var alive = items.some(function (j) { return j.id === id; });
+        if (!alive) delete picked[id];
+        else n++;
+      });
+      if (countBox) countBox.textContent = n ? t('dl.selected', { n: n }) : '';
+      if (allBox) {
+        allBox.checked = items.length > 0 && n === items.length;
+        allBox.indeterminate = n > 0 && n < items.length;
+      }
+      if (bulkCancel) bulkCancel.disabled = n === 0;
+      if (bulkUnrecord) bulkUnrecord.disabled = n === 0;
+      if (bulkDelete) bulkDelete.disabled = n === 0;
+    }
+
+    function render(next) {
+      items = next || [];
       var seen = {};
       items.forEach(function (j) {
         seen[j.id] = true;
@@ -406,16 +467,20 @@
           list.appendChild(row);
         }
         updateRow(row, j);
+        var box = row.querySelector('[data-dl-pick]');
+        if (box) box.checked = !!picked[j.id];
       });
       Array.prototype.slice.call(list.children).forEach(function (child) {
         if (!seen[child.getAttribute('data-dl-row')]) child.remove();
       });
       if (empty) empty.hidden = items.length > 0;
+      syncBulk();
     }
 
     async function refresh() {
       try {
         var data = await api('/api/downloads');
+        if (data && data.root) rootDir = data.root;
         render((data && data.items) || []);
       } catch (e) {
         showError(e.message);
@@ -442,15 +507,6 @@
       if (open) closePop(); else openPop();
     });
     if (closeBtn) closeBtn.addEventListener('click', closePop);
-    if (newBtn && form) {
-      newBtn.addEventListener('click', function () {
-        form.hidden = !form.hidden;
-        if (!form.hidden) {
-          var urlInput = form.querySelector('input[name="url"]');
-          if (urlInput) urlInput.focus();
-        }
-      });
-    }
 
     // 浮层外点击关闭；点浮层内部不关。
     document.addEventListener('mousedown', function (e) {
@@ -459,46 +515,137 @@
       closePop();
     });
 
-    if (form) {
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        var fd = new FormData(form);
-        var sizeRaw = String(fd.get('size') || '').trim();
-        var payload = {
-          url: String(fd.get('url') || '').trim(),
-          dest: String(fd.get('dest') || '').trim(),
-          sha256: String(fd.get('sha256') || '').trim(),
-          size: sizeRaw === '' ? 0 : parseInt(sizeRaw, 10)
-        };
-        try {
-          await api('/api/downloads', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          showError('');
-          form.reset();
-          form.hidden = true;
-          refresh();
-        } catch (err) { showError(err.message); }
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        openModal({
+          title: t('dl.add'),
+          onMount: function (dlg, body, actions) {
+            var f = document.createElement('form');
+            f.className = 'dl-add-form';
+            f.noValidate = true;
+            function field(labelKey, name, phKey, required) {
+              var wrap = el('div', 'field');
+              var lb = el('label', '', t(labelKey));
+              var input = document.createElement('input');
+              input.type = 'text';
+              input.name = name;
+              input.autocomplete = 'off';
+              if (required) input.required = true;
+              if (phKey) input.placeholder = t(phKey);
+              wrap.appendChild(lb);
+              wrap.appendChild(input);
+              f.appendChild(wrap);
+              return input;
+            }
+            var urlIn = field('dl.field.url', 'url', 'dl.ph.url', true);
+            var nameIn = field('dl.field.name', 'name', 'dl.ph.name', false);
+            var dirIn = field('dl.field.dir', 'dir', 'dl.ph.dir', false);
+            body.appendChild(f);
+
+            var submit = document.createElement('button');
+            submit.type = 'button';
+            submit.className = 'primary';
+            submit.textContent = t('dl.add');
+            var cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.className = 'ghost';
+            cancel.textContent = t('common.cancel');
+            cancel.addEventListener('click', closeModal);
+            actions.appendChild(cancel);
+            actions.appendChild(submit);
+
+            submit.addEventListener('click', async function () {
+              var url = urlIn.value.trim();
+              if (!url) { urlIn.focus(); return; }
+              var name = nameIn.value.trim();
+              if (!name) {
+                try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); }
+                catch (_) { name = ''; }
+              }
+              if (!name) { nameIn.focus(); return; }
+              var dir = dirIn.value.trim().replace(/^[\\/]+|[\\/]+$/g, '');
+              var dest = dir ? dir + '/' + name : name;
+              submit.disabled = true;
+              try {
+                await api('/api/downloads', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ url: url, dest: dest, name: name, sha256: '', size: 0 })
+                });
+                showError('');
+                closeModal();
+                refresh();
+              } catch (err) {
+                showError(err.message);
+                submit.disabled = false;
+              }
+            });
+            urlIn.focus();
+            f.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter') { e.preventDefault(); submit.click(); }
+            });
+          }
+        });
       });
+    }
+
+    list.addEventListener('change', function (e) {
+      var box = e.target && e.target.getAttribute ? e.target : null;
+      if (!box || !box.hasAttribute('data-dl-pick')) return;
+      var id = box.getAttribute('data-dl-pick');
+      if (box.checked) picked[id] = true; else delete picked[id];
+      syncBulk();
+    });
+
+    if (allBox) {
+      allBox.addEventListener('change', function () {
+        picked = {};
+        if (allBox.checked) items.forEach(function (j) { picked[j.id] = true; });
+        render(items);
+      });
+    }
+
+    async function act(id, what) {
+      if (what === 'cancel') {
+        await api('/api/downloads/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
+        return;
+      }
+      var url = '/api/downloads/' + encodeURIComponent(id) + (what === 'delete' ? '?file=1' : '');
+      await api(url, { method: 'DELETE' });
+      delete picked[id];
     }
 
     list.addEventListener('click', async function (e) {
       var btn = e.target.closest ? e.target.closest('[data-dl-act]') : null;
       if (!btn) return;
-      var id = btn.getAttribute('data-dl-id');
-      var act = btn.getAttribute('data-dl-act');
       try {
-        if (act === 'cancel') {
-          await api('/api/downloads/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
-        } else if (act === 'delete') {
-          await api('/api/downloads/' + encodeURIComponent(id), { method: 'DELETE' });
-        }
+        await act(btn.getAttribute('data-dl-id'), btn.getAttribute('data-dl-act'));
         showError('');
         refresh();
       } catch (err) { showError(err.message); }
     });
+
+    async function bulk(what) {
+      var ids = Object.keys(picked);
+      if (!ids.length) return;
+      var failed = [];
+      for (var i = 0; i < ids.length; i++) {
+        try { await act(ids[i], what); }
+        catch (err) { failed.push(err.message); }
+      }
+      showError(failed.length ? failed.join('; ') : '');
+      refresh();
+    }
+
+    if (bulkCancel) bulkCancel.addEventListener('click', function () { bulk('cancel'); });
+    if (bulkUnrecord) bulkUnrecord.addEventListener('click', function () { bulk('unrecord'); });
+    if (bulkDelete) {
+      bulkDelete.addEventListener('click', function () {
+        // 删文件不可撤销，先确认；移除记录不弹窗。
+        if (!window.confirm(t('dl.confirm.delete', { n: Object.keys(picked).length }))) return;
+        bulk('delete');
+      });
+    }
 
     // 角标跟着全站状态走，不用打开浮层也能看到有没有任务在跑。
     window.addEventListener('status', function (e) {
