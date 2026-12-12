@@ -138,6 +138,7 @@
     "update.downgrade_hint": "更新源里是更旧版本 {latest}",
     "update.downgrade_help": "降级同样会验签，确认后才会替换当前版本。",
     "update.insecure": "更新源未使用 https，仅限本机调试",
+    "update.no_feed": "未配置更新源",
 
     "help.log": "相对路径以实例根（配置文件所在目录）为基准；单文件超过上限后滚动，超过保留天数的文件会被清理。",
     "help.download": "相对路径以实例根为基准；插件只能把文件写到自己的目录下。并发数是同时下载的任务数。",
@@ -284,6 +285,7 @@
     "update.downgrade_hint": "Feed only offers an older version {latest}",
     "update.downgrade_help": "Downgrade is signed-checked too; the current version is replaced only after confirmation.",
     "update.insecure": "Feed is not https, local debugging only",
+    "update.no_feed": "No update feed configured",
 
     "help.log": "Relative paths resolve against the instance root (the config file directory). Files roll over after the size limit; older than the keep days are cleaned up.",
     "help.download": "Relative paths resolve against the instance root. Plugins can only write under their own directory. Parallel is the number of simultaneous downloads.",

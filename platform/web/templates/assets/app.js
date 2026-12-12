@@ -1302,6 +1302,8 @@
       updateSnapshot = snap;
       aboutBody.innerHTML = '';
       if (!snap) return;
+      var meta = document.getElementById('about-meta');
+      if (meta) meta.hidden = false;
 
       setText('about-current', (window.__product || '') + ' ' + (snap.current || ''));
       setText('about-channel', t('about.channel', { v: snap.channel || '' }));
@@ -1380,6 +1382,7 @@
     }
 
     function renderUpdateError(err) {
+      if (err && err.code === 'not_available') { showNoFeed(); return; }
       aboutBody.innerHTML = '';
       aboutBody.appendChild(el('div', 'update-error', err.message));
       var row = el('div', 'row-actions');
@@ -1392,16 +1395,22 @@
       aboutBody.appendChild(row);
     }
 
+    function showNoFeed() {
+      updateSnapshot = null;
+      stopUpdatePoll();
+      var meta = document.getElementById('about-meta');
+      if (meta) meta.hidden = true;
+      aboutBody.innerHTML = '';
+      aboutBody.appendChild(el('div', 'update-note', t('update.no_feed')));
+    }
+
     async function loadUpdate() {
       try {
         var snap = await api('/api/update');
         renderUpdate(snap);
       } catch (e) {
         if (e.code === 'not_available') {
-          updateSnapshot = null;
-          aboutBody.innerHTML = '';
-          aboutBody.appendChild(el('div', 'update-note', e.message));
-          stopUpdatePoll();
+          showNoFeed();
         } else {
           renderUpdateError(e);
         }

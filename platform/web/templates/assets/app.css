@@ -62,6 +62,9 @@ body {
 
 a { color: var(--accent); text-decoration: none; }
 
+/* hidden 必须压过组件自己的 display，否则面板级元素藏不住 */
+[hidden] { display: none !important; }
+
 /* ---------- 外壳：左栏 + 工作区 ---------- */
 
 .app { display: grid; grid-template-columns: 244px minmax(0, 1fr); min-height: 100vh; }
@@ -232,6 +235,11 @@ a { color: var(--accent); text-decoration: none; }
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
 }
+
+/* 设置页两列，避免把面板堆成竖排长页 */
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.cols2 > .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 1120px) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
 
 .card, .stat {
   position: relative;
@@ -524,7 +532,7 @@ button:focus-visible { outline: 2px solid rgba(91, 141, 255, 0.5); outline-offse
 .about-body { display: flex; flex-direction: column; gap: 10px; }
 .update-result { display: flex; flex-direction: column; gap: 4px; }
 .update-notes { color: var(--muted); white-space: pre-wrap; word-break: break-word; font-size: 12px; }
-.update-note { color: var(--muted); font-size: 12px; }
+.update-note { color: var(--muted); font-size: 13px; }
 .update-note.warn { color: var(--warn); }
 .update-error { color: var(--err); white-space: pre-wrap; word-break: break-word; font-size: 12px; }
 

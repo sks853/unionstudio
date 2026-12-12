@@ -140,7 +140,7 @@ func (s *Server) handleUpdateCancel(w http.ResponseWriter, r *http.Request) {
 // requireUpdate 在没装配更新管理器时统一回 409，与其他能力的门禁保持一致。
 func (s *Server) requireUpdate(w http.ResponseWriter) bool {
 	if s.upd == nil {
-		writeErr(w, http.StatusConflict, "not_available", "本进程没有启用更新能力（配置里没有填 update.feed_url）")
+		writeErr(w, http.StatusConflict, "not_available", "未配置更新源")
 		return false
 	}
 	return true
