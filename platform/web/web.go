@@ -60,12 +60,15 @@ type NavItem struct {
 	ID     string
 	Href   string
 	Label  string
+	Icon   string
 	Active bool
 }
 
 // View 是壳子拿到的数据。
 type View struct {
 	Title    string
+	PageID   string
+	Subtitle string
 	Product  string
 	Version  string
 	Lang     string
@@ -302,6 +305,8 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 	}
 	view := View{
 		Title:    req.Title,
+		PageID:   req.PageID,
+		Subtitle: r.T(req.Lang, "page."+req.PageID+".sub"),
 		Product:  req.Product,
 		Version:  req.Version,
 		Lang:     req.Lang,
@@ -330,9 +335,24 @@ func (r *Renderer) nav(active, lang string) []NavItem {
 		if p.ID == PageOverview {
 			href = "/"
 		}
-		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Active: p.ID == active})
+		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Icon: pageIcon(p.ID), Active: p.ID == active})
 	}
 	return out
+}
+
+// pageIcon 给每个内置页面配一个字符图标；产品页面没配就落到一个圆点。
+// 与导航文字一样，图标不该让产品去改壳子才能加。
+func pageIcon(id string) string {
+	switch id {
+	case PageOverview:
+		return "▦"
+	case PagePlugins:
+		return "▤"
+	case PageSettings:
+		return "⚙"
+	default:
+		return "•"
+	}
 }
 
 // ResolveLang 按「?lang 覆盖 → Accept-Language → 中文」的顺序定语言。

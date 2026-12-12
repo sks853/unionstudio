@@ -119,20 +119,19 @@
     lastTrigger = document.activeElement;
 
     var overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
+    overlay.className = 'modal';
 
     var dlg = document.createElement('div');
-    dlg.className = 'modal';
+    dlg.className = 'sheet';
     dlg.setAttribute('role', 'dialog');
     dlg.setAttribute('aria-modal', 'true');
 
-    var head = document.createElement('div');
-    head.className = 'modal-head';
+    var head = document.createElement('h3');
     var title = document.createElement('span');
     title.textContent = meta.title || '';
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
-    closeBtn.className = 'sm ghost';
+    closeBtn.className = 'mini ghost';
     closeBtn.textContent = '✕';
     closeBtn.setAttribute('aria-label', t('common.close'));
     closeBtn.addEventListener('click', closeModal);
@@ -177,19 +176,6 @@
     }
   });
 
-  // ---------- 帮助气泡 ----------
-
-  function openHelp(btn) {
-    var key = btn.getAttribute('data-help');
-    var dict = window.__i18n || {};
-    openModal({ title: t(key), body: dict[key + '_text'] || t(key) });
-  }
-
-  document.addEventListener('click', function (e) {
-    var btn = e.target.closest ? e.target.closest('[data-help]') : null;
-    if (btn) openHelp(btn);
-  });
-
   // ---------- 状态轮询 ----------
 
   var statusCache = null;
@@ -222,31 +208,25 @@
     setInterval(pollStatus, 5000);
   }
 
-  // 顶部状态与概览的运行时长：本地每秒推进，轮询只负责校准基准。
+  // 顶部 chip 与插件卡片里的运行时长：本地每秒推进，轮询只负责校准基准。
   var uptimeBase = null;
   function startTopClock() {
     window.addEventListener('status', function (e) {
       var d = e.detail || {};
       uptimeBase = { sec: d.uptime_sec || 0, at: Date.now() };
-      var pill = document.getElementById('top-state');
-      if (pill) pill.classList.remove('bad');
-      var dot = document.getElementById('top-dot');
-      if (dot) dot.className = 'dot ok';
     });
     setInterval(function () {
       if (!uptimeBase) return;
       var sec = uptimeBase.sec + Math.floor((Date.now() - uptimeBase.at) / 1000);
       var txt = formatUptime(sec);
-      setText('top-state-text', txt);
-      var ov = document.getElementById('ov-uptime');
-      if (ov) ov.textContent = txt;
-      // 插件行里的常驻运行时间：只改文本，不重建行。
+      setText('chip-uptime', txt);
+      // 插件卡片里的常驻运行时间：只改文本，不重建卡片。
       var svcNodes = document.querySelectorAll('.svc-uptime[data-base]');
       for (var i = 0; i < svcNodes.length; i++) {
         var node = svcNodes[i];
         var base = parseInt(node.getAttribute('data-base'), 10) || 0;
         var at = parseInt(node.getAttribute('data-at'), 10) || Date.now();
-        svcNodes[i].textContent = t('plugins.svc_uptime', {
+        node.textContent = t('plugins.svc_uptime', {
           v: formatUptime(base + Math.floor((Date.now() - at) / 1000))
         });
       }
@@ -352,18 +332,17 @@
       var row = el('div', 'dl-item');
       row.setAttribute('data-dl-row', j.id);
 
-      var top = el('div', 'dl-item-top');
+      var top = el('div', 'dl-item-head');
       top.appendChild(el('span', 'dl-item-name', j.dest || j.url || j.id));
       top.appendChild(el('span', 'dl-item-state', ''));
       row.appendChild(top);
 
-      var bar = el('div', 'dl-bar');
+      var bar = el('div', 'bar');
       bar.appendChild(el('i'));
       row.appendChild(bar);
 
       var meta = el('div', 'dl-item-meta');
-      meta.appendChild(el('span', 'mono dl-progress', ''));
-      meta.appendChild(el('span', 'spacer'));
+      meta.appendChild(el('span', 'mono pct', ''));
       meta.appendChild(el('span', 'mono dl-url', j.url || ''));
       row.appendChild(meta);
 
@@ -374,7 +353,7 @@
       var act = el('div', 'dl-item-act');
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sm';
+      btn.className = 'mini ghost';
       btn.setAttribute('data-dl-id', j.id);
       btn.setAttribute('data-dl-act', '');
       act.appendChild(btn);
@@ -387,15 +366,16 @@
       st.textContent = stateLabel(j.state);
       st.className = 'dl-item-state ' + stateClass(j.state);
 
-      var fill = row.querySelector('.dl-bar i');
+      var fill = row.querySelector('.bar i');
       var pct = 0;
       if (j.total && j.total > 0) pct = Math.min(100, Math.round(j.done / j.total * 100));
       else if (j.state === 'done') pct = 100;
       fill.style.width = pct + '%';
+      fill.className = stateClass(j.state);
 
-      var prog = row.querySelector('.dl-progress');
+      var prog = row.querySelector('.pct');
       prog.textContent = j.total && j.total > 0
-        ? j.done + ' / ' + j.total
+        ? j.done + ' / ' + j.total + ' (' + pct + '%)'
         : t('downloads.bytes') + ' ' + (j.done || 0);
 
       var url = row.querySelector('.dl-url');
@@ -543,15 +523,8 @@
   // ================= 概览页 =================
 
   function initOverview() {
+    // 概览只回答两件事：插件有多少、下载在不在跑；其余运行细节属于文档，不占版面。
     function render(st) {
-      setText('ov-version', st.version);
-      setText('ov-commit', st.commit);
-      setText('ov-built', fmtWhen(st.built));
-      setText('ov-console-addr', st.admin_listen);
-      setText('ov-config-path', st.config_path);
-      setText('ov-instance-root', st.instance_root);
-      setText('ov-shared-dir', st.shared_dir);
-
       var p = st.plugins || {};
       setText('ov-plug-total', p.total);
       setText('ov-plug-enabled', p.enabled);
@@ -559,9 +532,8 @@
 
       var d = st.downloads || {};
       var active = (d.total || 0) - (d.done || 0) - (d.failed || 0);
-      setText('ov-dl-active', active < 0 ? 0 : active);
-      setText('ov-dl-done', d.done);
-      setText('ov-dl-failed', d.failed);
+      if (active < 0) active = 0;
+      setText('ov-dl-active', active);
     }
 
     // 通知块按内容签名更新，轮询不会把它反复重建。
@@ -583,7 +555,7 @@
         return;
       }
       notices.forEach(function (n) {
-        var li = el('li');
+        var li = el('li', n.level || '');
         li.appendChild(el('span', 'notice-level', t('overview.lvl.' + (n.level || 'info'))));
         li.appendChild(el('span', 'notice-text', (n.name ? n.name + '：' : '') + (n.text || '')));
         li.appendChild(el('span', 'notice-time', n.at || ''));
@@ -657,59 +629,68 @@
     function actionBtn(text, act, id, opts) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = (opts && opts.danger ? 'danger ' : '') + 'sm';
+      b.className = (opts && opts.danger ? 'mini danger' : 'mini ghost');
       b.textContent = text;
       b.setAttribute('data-act', act);
       b.setAttribute('data-id', id);
       if (opts && opts.disabled) b.disabled = true;
-      if (opts && opts.title) b.title = opts.title;
       return b;
     }
 
     function buildRow(p) {
-      var row = el('div', 'plug-row');
-      row.setAttribute('data-plug', p.id);
+      var card = el('div', 'pcard');
+      card.setAttribute('data-plug', p.id);
 
-      var main = el('div', 'plug-main');
-      var title = el('div', 'plug-title');
-      title.appendChild(el('b', '', p.name || p.id));
-      title.appendChild(el('span', 'tag', kindLabel(p.kind)));
-      title.appendChild(el('span', 'mono', p.id));
-      if (p.protected) title.appendChild(el('span', 'badge-lock', '🔒 ' + t('plugins.protected_badge')));
-      main.appendChild(title);
+      var head = el('div', 'prow');
+      head.appendChild(el('span', 'pname', p.name || p.id));
+      if (p.version) head.appendChild(el('span', 'pver', 'v' + p.version));
+      head.appendChild(el('span', 'tag', kindLabel(p.kind)));
+      head.appendChild(el('span', 'spacer'));
 
-      var meta = el('div', 'plug-meta');
-      if (p.version) meta.appendChild(el('span', 'mono', 'v' + p.version));
-      meta.appendChild(el('span', '', t('plugins.protocol', { ver: p.protocol_version || 1, kind: kindLabel(p.kind) })));
-      main.appendChild(meta);
-
-      // 反代入口
-      if ((p.mounts && p.mounts.length) || (p.service && p.service.state === 'running')) {
-        var mounts = el('div', 'mount-list');
-        (p.mounts || []).forEach(function (m) {
-          var wrap = el('div', 'mount-item');
-          var link = el('a', 'mount-link', m.path);
-          link.href = m.path;
-          wrap.appendChild(link);
-          wrap.appendChild(el('span', 'st-sub', m.public ? t('plugins.mount_public') : t('plugins.mount_admin')));
-          mounts.appendChild(wrap);
-        });
-        if (p.service && p.service.state === 'running') {
-          var rootWrap = el('div', 'mount-item');
-          var rootLink = el('a', 'mount-link', '/plugin/' + p.id + '/');
-          rootLink.href = '/plugin/' + p.id + '/';
-          rootWrap.appendChild(rootLink);
-          mounts.appendChild(rootWrap);
-        }
-        main.appendChild(mounts);
+      var stateText, bad;
+      if (p.kind === 'service') {
+        stateText = serviceStateLabel(p.service);
+        bad = !!(p.service && (p.service.healthy === false || p.service.state === 'failed')) || !!p.error;
+      } else {
+        var st = statusOf(p);
+        stateText = st.main;
+        bad = st.cls === 'err';
       }
+      head.appendChild(el('span', 'pill' + (bad ? ' bad' : ''), stateText));
+      card.appendChild(head);
+
+      var meta = el('div', 'pmeta');
+      meta.appendChild(el('span', 'mono', p.id));
+      meta.appendChild(el('span', '', t('plugins.protocol', { ver: p.protocol_version || 1 })));
+      card.appendChild(meta);
+
+      if (p.description) card.appendChild(el('div', 'pdesc', p.description));
+
+      // 挂载入口：只列真实可点的地址，public 与否放在 title 里，不占一行。
+      var chips = el('div', 'pchips');
+      (p.mounts || []).forEach(function (m) {
+        var a = el('a', 'cap-chip', m.path);
+        a.href = m.path;
+        a.title = m.public ? t('plugins.mount_public') : t('plugins.mount_admin');
+        chips.appendChild(a);
+      });
+      if (p.service && p.service.state === 'running') {
+        var root = el('a', 'cap-chip', '/plugin/' + p.id + '/');
+        root.href = '/plugin/' + p.id + '/';
+        chips.appendChild(root);
+      }
+      if (p.service && p.service.pid != null) {
+        chips.appendChild(el('span', 'cap-chip', t('plugins.svc_pid') + ' ' + p.service.pid));
+      }
+      if (chips.children.length) card.appendChild(chips);
+
+      if (p.error) card.appendChild(el('div', 'perr', p.error));
+      else if (p.offline && p.offline_msg) card.appendChild(el('div', 'perr', p.offline_msg));
 
       // 常驻运行态
       if (p.service && p.kind === 'service') {
         var svc = p.service;
-        var line = el('div', 'svc-meta');
-        line.appendChild(el('span', 'svc-state', serviceStateLabel(svc)));
-        if (svc.pid != null) line.appendChild(el('span', '', t('plugins.svc_pid') + ' ' + svc.pid));
+        var line = el('div', 'pmeta');
         var up = el('span', 'svc-uptime');
         up.setAttribute('data-base', String(svc.uptime_sec || 0));
         up.setAttribute('data-at', String(Date.now()));
@@ -717,24 +698,11 @@
         line.appendChild(up);
         line.appendChild(el('span', '', t('plugins.svc_restarts', { v: svc.restarts })));
         line.appendChild(el('span', '', t('plugins.svc_conns', { v: svc.connections })));
-        main.appendChild(line);
-        if (svc.last_error) main.appendChild(el('div', 'svc-error', svc.last_error));
+        card.appendChild(line);
+        if (svc.last_error) card.appendChild(el('div', 'perr', svc.last_error));
       }
 
-      row.appendChild(main);
-
-      var side = el('div', 'plug-side');
-      if (p.service && p.kind === 'service') {
-        var sst = serviceStateLabel(p.service);
-        var bad = p.service.healthy === false || p.service.state === 'failed';
-        side.appendChild(el('span', 'pill ' + (bad ? 'bad' : ''), sst));
-      } else {
-        var st = statusOf(p);
-        var pill = el('span', 'pill ' + (st.cls === 'err' ? 'bad' : ''), st.main);
-        side.appendChild(pill);
-      }
-
-      var act = el('div', 'plug-act');
+      var act = el('div', 'pacts');
       act.appendChild(actionBtn(t('plugins.act.config'), 'config', p.id));
 
       var isPageOnly = p.kind !== 'service' && !p.entry;
@@ -748,17 +716,14 @@
         }
       }
       act.appendChild(actionBtn(p.enabled ? t('plugins.act.disable') : t('plugins.act.enable'), 'toggle', p.id, {
-        disabled: !!p.protected,
-        title: p.protected ? t('plugins.locked_title') : ''
+        disabled: !!p.protected
       }));
       act.appendChild(actionBtn(t('plugins.act.remove'), 'remove', p.id, {
         danger: true,
-        disabled: !!p.protected,
-        title: p.protected ? t('plugins.locked_title') : ''
+        disabled: !!p.protected
       }));
-      side.appendChild(act);
-      row.appendChild(side);
-      return row;
+      card.appendChild(act);
+      return card;
     }
 
     // 签名只取会影响结构的字段；运行时长、连接数这类每秒都会变的值不进来。
@@ -939,7 +904,7 @@
 
       var cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
-      cancelBtn.className = 'sm';
+      cancelBtn.className = 'mini ghost';
       cancelBtn.textContent = t('common.cancel');
       cancelBtn.addEventListener('click', closeModal);
       actions.appendChild(cancelBtn);
@@ -968,7 +933,7 @@
       argsLabel.appendChild(argsArea);
       body.appendChild(argsLabel);
 
-      var result = el('div', 'modal-result');
+      var result = el('div', 'op-result');
       result.hidden = true;
       body.appendChild(result);
 
@@ -999,16 +964,18 @@
             body: JSON.stringify(payload)
           });
           result.hidden = false;
+          result.className = 'op-result';
           result.textContent = JSON.stringify(res, null, 2);
         } catch (e) {
           result.hidden = false;
+          result.className = 'op-result err';
           result.textContent = e.message;
         }
       });
 
       var cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
-      cancelBtn.className = 'sm';
+      cancelBtn.className = 'mini ghost';
       cancelBtn.textContent = t('common.cancel');
       cancelBtn.addEventListener('click', closeModal);
       actions.appendChild(cancelBtn);
@@ -1046,7 +1013,11 @@
       });
     }
 
-    window.addEventListener('status', refresh);
+    window.addEventListener('status', function (e) {
+      var p = (e.detail && e.detail.plugins) || {};
+      if (p.root) setText('pl-dir', p.root);
+      refresh();
+    });
     refresh();
   }
 
@@ -1078,9 +1049,6 @@
     function fillPaths(st) {
       if (!st) return;
       setText('st-admin', st.admin_listen);
-      setText('st-config-path', st.config_path);
-      setText('st-instance-root', st.instance_root);
-      setText('st-shared-dir', st.shared_dir);
       setText('st-log-root', st.log_root);
       setText('st-dl-root', (st.downloads && st.downloads.root) || '');
     }
@@ -1179,7 +1147,7 @@
       body.appendChild(label);
 
       if (kind !== 'admin') {
-        var hint = el('div', 'update-note', t('settings.path_scope'));
+        var hint = el('div', 'hint', t('settings.path_scope'));
         body.appendChild(hint);
       }
 
@@ -1210,7 +1178,7 @@
 
       var cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
-      cancelBtn.className = 'sm';
+      cancelBtn.className = 'mini ghost';
       cancelBtn.textContent = t('common.cancel');
       cancelBtn.addEventListener('click', closeModal);
       actions.appendChild(cancelBtn);
@@ -1271,207 +1239,57 @@
       if (e.detail) fillPaths(e.detail);
     });
 
-    // ---------- 关于 / 更新 ----------
-
-    var aboutBody = document.getElementById('about-body');
-    var aboutCheckBtn = document.getElementById('about-check');
-    var updateTimer = null;
-    var updateSnapshot = null;
-
-    function isDlActive(dl) {
-      return dl && (dl.state === 'running' || dl.state === 'queued');
-    }
-
-    function stopUpdatePoll() {
-      if (updateTimer) { clearInterval(updateTimer); updateTimer = null; }
-    }
-
-    function scheduleUpdatePoll() {
-      stopUpdatePoll();
-      if (isDlActive(updateSnapshot && updateSnapshot.download)) {
-        updateTimer = setInterval(loadUpdate, 1000);
-      }
-    }
-
-    function fmtSizeMB(bytes) {
-      if (!bytes) return '0.0';
-      return (bytes / (1024 * 1024)).toFixed(1);
-    }
-
-    function renderUpdate(snap) {
-      updateSnapshot = snap;
-      aboutBody.innerHTML = '';
-      if (!snap) return;
-      var meta = document.getElementById('about-meta');
-      if (meta) meta.hidden = false;
-
-      setText('about-current', (window.__product || '') + ' ' + (snap.current || ''));
-      setText('about-channel', t('about.channel', { v: snap.channel || '' }));
-      setText('about-checked', snap.checked_at
-        ? t('about.checked_at', { v: snap.checked_at })
-        : t('about.checked_never'));
-
-      var dl = snap.download || {};
-      var active = isDlActive(dl);
-
-      if (snap.insecure) aboutBody.appendChild(el('div', 'update-note', t('update.insecure')));
-
-      var resultRow = el('div', 'update-result');
-      if (snap.available) {
-        if (snap.downgrade) {
-          resultRow.appendChild(el('div', '', t('update.downgrade_hint', { latest: snap.latest || '' })));
-        } else {
-          resultRow.appendChild(el('div', '', t('update.new_version', { v: snap.latest || '' })));
-          if (snap.release && snap.release.date) resultRow.appendChild(el('div', 'st-sub', t('update.date', { v: snap.release.date })));
-          if (snap.asset && snap.asset.size != null) resultRow.appendChild(el('div', 'st-sub', t('update.size', { v: fmtSizeMB(snap.asset.size) })));
-          if (snap.release && snap.release.notes) resultRow.appendChild(el('div', 'update-notes', snap.release.notes));
-        }
-      } else if (snap.latest) {
-        resultRow.appendChild(el('div', '', t('update.latest')));
-      } else if (snap.last_error) {
-        resultRow.appendChild(el('div', 'update-error', snap.last_error));
-      }
-      aboutBody.appendChild(resultRow);
-
-      var actionRow = el('div', 'row-actions');
-
-      if (active) {
-        var pct = dl.total > 0 ? Math.round(dl.done / dl.total * 100) : 0;
-        var bar = el('div', 'progress-bar');
-        var fill = el('div', 'progress-fill');
-        fill.style.width = pct + '%';
-        bar.appendChild(fill);
-        actionRow.appendChild(bar);
-        actionRow.appendChild(el('span', 'st-sub', t('update.downloading') + ' ' + dl.done + '/' + dl.total + ' (' + pct + '%)'));
-
-        var btnCancel = document.createElement('button');
-        btnCancel.type = 'button';
-        btnCancel.className = 'sm';
-        btnCancel.textContent = t('update.cancel');
-        btnCancel.addEventListener('click', doCancel);
-        actionRow.appendChild(btnCancel);
-      } else if (dl.state === 'done') {
-        var btnInstall = document.createElement('button');
-        btnInstall.type = 'button';
-        btnInstall.className = 'primary sm';
-        btnInstall.textContent = t('update.install');
-        btnInstall.addEventListener('click', doInstall);
-        actionRow.appendChild(btnInstall);
-      } else if (dl.state === 'failed') {
-        aboutBody.appendChild(el('div', 'update-error', dl.err || ''));
-        var btnRetry = document.createElement('button');
-        btnRetry.type = 'button';
-        btnRetry.className = 'sm';
-        btnRetry.textContent = t('update.retry');
-        btnRetry.addEventListener('click', doCheck);
-        actionRow.appendChild(btnRetry);
-      } else if (snap.available) {
-        var btnDl = document.createElement('button');
-        btnDl.type = 'button';
-        btnDl.className = 'primary sm';
-        btnDl.textContent = snap.downgrade ? t('update.downgrade') : t('update.download');
-        btnDl.addEventListener('click', function () {
-          if (snap.downgrade && !window.confirm(t('update.downgrade_help'))) return;
-          doDownload(snap.latest);
-        });
-        actionRow.appendChild(btnDl);
-      }
-
-      aboutBody.appendChild(actionRow);
-      scheduleUpdatePoll();
-    }
-
-    function renderUpdateError(err) {
-      if (err && err.code === 'not_available') { showNoFeed(); return; }
-      aboutBody.innerHTML = '';
-      aboutBody.appendChild(el('div', 'update-error', err.message));
-      var row = el('div', 'row-actions');
-      var btnRetry = document.createElement('button');
-      btnRetry.type = 'button';
-      btnRetry.className = 'sm';
-      btnRetry.textContent = t('update.retry');
-      btnRetry.addEventListener('click', doCheck);
-      row.appendChild(btnRetry);
-      aboutBody.appendChild(row);
-    }
-
-    function showNoFeed() {
-      updateSnapshot = null;
-      stopUpdatePoll();
-      var meta = document.getElementById('about-meta');
-      if (meta) meta.hidden = true;
-      aboutBody.innerHTML = '';
-      aboutBody.appendChild(el('div', 'update-note', t('update.no_feed')));
-    }
-
-    async function loadUpdate() {
-      try {
-        var snap = await api('/api/update');
-        renderUpdate(snap);
-      } catch (e) {
-        if (e.code === 'not_available') {
-          showNoFeed();
-        } else {
-          renderUpdateError(e);
-        }
-      }
-    }
-
-    async function doCheck() {
-      aboutCheckBtn.disabled = true;
-      aboutCheckBtn.textContent = t('update.checking');
-      try {
-        var snap = await api('/api/update/check', { method: 'POST' });
-        renderUpdate(snap);
-      } catch (e) { renderUpdateError(e); }
-      finally {
-        aboutCheckBtn.disabled = false;
-        aboutCheckBtn.textContent = t('update.check');
-      }
-    }
-
-    async function doDownload(version) {
-      try {
-        var snap = await api('/api/update/download', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version: version })
-        });
-        renderUpdate(snap);
-      } catch (e) { renderUpdateError(e); }
-    }
-
-    async function doCancel() {
-      try {
-        var snap = await api('/api/update/cancel', { method: 'POST' });
-        renderUpdate(snap);
-      } catch (e) { renderUpdateError(e); }
-    }
-
-    async function doInstall() {
-      var version = updateSnapshot && updateSnapshot.latest;
-      aboutBody.appendChild(el('div', 'update-note', t('update.installing')));
-      try {
-        await api('/api/update/apply', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ version: version })
-        });
-      } catch (e) {
-        aboutBody.appendChild(el('div', 'update-error', e.message));
-      }
-    }
-
-    if (aboutCheckBtn) aboutCheckBtn.addEventListener('click', doCheck);
-
-    loadUpdate();
     load();
+  }
+
+  // ---------- 偏好：皮肤与语言 ----------
+
+  var LANGS = [['zh', '简体中文'], ['en', 'English'], ['ru', 'Русский'], ['fr', 'Français'], ['de', 'Deutsch'], ['ja', '日本語'], ['ko', '한국어']];
+
+  function initPreferences() {
+    var themeSel = document.getElementById('st-theme');
+    if (themeSel) {
+      themeSel.value = themeMode;
+      themeSel.addEventListener('change', function () { applyTheme(themeSel.value, true); });
+    }
+    var langSel = document.getElementById('st-lang');
+    if (langSel) {
+      LANGS.forEach(function (it) {
+        var o = document.createElement('option');
+        o.value = it[0];
+        o.textContent = it[1];
+        if (it[0] === lang) o.selected = true;
+        langSel.appendChild(o);
+      });
+      langSel.addEventListener('change', function () {
+        try { localStorage.setItem('us.lang', langSel.value); } catch (_) { /* 忽略 */ }
+        var u = new URL(location.href);
+        u.searchParams.set('lang', langSel.value);
+        location.href = u.toString();
+      });
+    }
   }
 
   // ---------- 启动 ----------
 
+  // 顶部四个 chip 由全站状态统一填，任何页面都在。
+  window.addEventListener('status', function (e) {
+    var st = e.detail || {};
+    var p = st.plugins || {};
+    var d = st.downloads || {};
+    if (st.version) setText('chip-version', 'v' + st.version);
+    setText('chip-plugins', (p.enabled || 0) + '/' + (p.total || 0));
+    setText('chip-downloads', (d.done || 0) + '/' + (d.total || 0));
+    var conn = document.getElementById('conn');
+    if (conn) {
+      conn.className = 'pill ok';
+      conn.textContent = t('chip.online');
+    }
+  });
+
   bootPage(function () {
     applyI18n(document);
+    initPreferences();
     initDownloadCenter();
     startTopClock();
     startStatusPolling();

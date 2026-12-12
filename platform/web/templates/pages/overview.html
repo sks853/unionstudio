@@ -1,47 +1,26 @@
-<section class="page" id="page-overview">
-  <div class="cards">
-    <div class="card">
-      <span class="card-k" data-i18n="overview.plug_total"></span>
-      <span class="card-v" id="ov-plug-total">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.plug_enabled"></span>
-      <span class="card-v" id="ov-plug-enabled">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.plug_failed"></span>
-      <span class="card-v" id="ov-plug-failed">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.dl_active"></span>
-      <span class="card-v" id="ov-dl-active">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.dl_done"></span>
-      <span class="card-v" id="ov-dl-done">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.dl_failed"></span>
-      <span class="card-v" id="ov-dl-failed">-</span>
-    </div>
+<div class="kpis" id="page-overview">
+  <div class="kpi">
+    <span class="kpi-k" data-i18n="overview.plug_total"></span>
+    <span class="kpi-v" id="ov-plug-total">-</span>
   </div>
+  <div class="kpi accent">
+    <span class="kpi-k" data-i18n="overview.plug_enabled"></span>
+    <span class="kpi-v" id="ov-plug-enabled">-</span>
+  </div>
+  <div class="kpi bad">
+    <span class="kpi-k" data-i18n="overview.plug_failed"></span>
+    <span class="kpi-v" id="ov-plug-failed">-</span>
+  </div>
+  <div class="kpi warn">
+    <span class="kpi-k" data-i18n="overview.dl_active"></span>
+    <span class="kpi-v" id="ov-dl-active">-</span>
+  </div>
+</div>
 
-  <div class="panel">
-    <div class="panel-head"><span data-i18n="overview.runtime"></span></div>
-    <div class="panel-body props">
-      <div class="prow"><span data-i18n="overview.version"></span><b class="mono" id="ov-version">-</b></div>
-      <div class="prow"><span data-i18n="overview.commit"></span><span class="mono" id="ov-commit">-</span></div>
-      <div class="prow"><span data-i18n="overview.built"></span><span class="mono" id="ov-built">-</span></div>
-      <div class="prow"><span data-i18n="overview.uptime"></span><span class="mono" id="ov-uptime">-</span></div>
-      <div class="prow"><span data-i18n="overview.console"></span><span class="mono" id="ov-console-addr">-</span></div>
-      <div class="prow"><span data-i18n="overview.config_path"></span><span class="mono" id="ov-config-path">-</span></div>
-      <div class="prow"><span data-i18n="overview.instance_root"></span><span class="mono" id="ov-instance-root">-</span></div>
-      <div class="prow"><span data-i18n="overview.shared_dir"></span><span class="mono" id="ov-shared-dir">-</span></div>
-    </div>
-  </div>
-
-  <div class="panel">
-    <div class="panel-head"><span data-i18n="overview.notices"></span></div>
-    <div class="panel-body"><ul class="notice-list" id="ov-notices"></ul></div>
-  </div>
+<section>
+  <h2>
+    <span class="title" data-i18n="overview.notices"></span>
+    <span class="spacer" id="ov-notice-hint"></span>
+  </h2>
+  <ul class="notice-list" id="ov-notices"></ul>
 </section>

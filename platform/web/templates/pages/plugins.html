@@ -1,19 +1,24 @@
-<section class="page" id="page-plugins">
-  <div class="toolbar">
-    <button class="primary" id="pl-install-btn" data-i18n="plugins.install"></button>
+<div class="plugin-bar" id="page-plugins">
+  <div class="pbdir">
+    <span class="pblabel" data-i18n="plugins.dir"></span>
+    <span class="pbpath" id="pl-dir">-</span>
+  </div>
+  <div class="pbacts">
+    <span class="pbcount" id="pl-count">-</span>
+    <button class="ghost mini" id="pl-rescan-btn" data-i18n="plugins.rescan"></button>
+    <button class="primary mini" id="pl-install-btn" data-i18n="plugins.install"></button>
     <input type="file" id="pl-install-file" accept=".zip" hidden>
-    <button id="pl-rescan-btn" data-i18n="plugins.rescan"></button>
-    <div class="spacer"></div>
-    <span class="pill" id="pl-count">-</span>
   </div>
+</div>
 
-  <!-- 安装失败的后端原文常驻在工具栏下方，不做一次性 toast -->
-  <div class="inline-error" id="pl-error" role="alert" hidden></div>
+<!-- 安装失败的后端原文常驻在工具栏下方，不做一次性 toast -->
+<div class="banner" id="pl-error" role="alert" hidden></div>
 
-  <div class="panel">
-    <div class="panel-body tight">
-      <div class="plug-list" id="pl-list"></div>
-      <div class="empty-line" id="pl-empty" hidden data-i18n="plugins.empty"></div>
-    </div>
-  </div>
+<section>
+  <h2>
+    <span class="title" data-i18n="plugins.list"></span>
+    <span class="spacer mono" id="pl-summary"></span>
+  </h2>
+  <div class="plugin-grid" id="pl-list"></div>
+  <div class="empty" id="pl-empty" hidden data-i18n="plugins.empty"></div>
 </section>

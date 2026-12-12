@@ -1,130 +1,101 @@
-<section class="page" id="page-settings">
-  <div class="inline-error" id="st-error" role="alert" hidden></div>
+<div class="banner" id="st-error" role="alert" hidden></div>
 
-  <div class="cols2">
-    <div class="col">
-      <div class="panel">
-        <div class="panel-head"><span data-i18n="settings.appearance"></span></div>
-        <div class="panel-body">
-          <div class="theme-cards" id="st-theme-cards">
-            <button type="button" class="theme-card" data-theme-set="dark">
-              <span class="sw dark"></span><span data-i18n="theme.dark"></span>
-            </button>
-            <button type="button" class="theme-card" data-theme-set="light">
-              <span class="sw light"></span><span data-i18n="theme.light"></span>
-            </button>
-            <button type="button" class="theme-card" data-theme-set="system">
-              <span class="sw system"></span><span data-i18n="theme.system"></span>
-            </button>
-          </div>
+<div class="panels" id="page-settings">
+  <div class="pcol">
+    <section>
+      <h2><span class="title" data-i18n="settings.console_section"></span><span class="spacer mono" id="st-admin">-</span></h2>
+      <div class="formv">
+        <div class="btnrow">
+          <button class="ghost" data-edit="admin" data-i18n="settings.edit_console"></button>
+          <button class="ghost" id="st-export" data-i18n="settings.export"></button>
+          <button class="ghost" id="st-import" data-i18n="settings.import"></button>
+          <input type="file" id="st-import-file" accept=".json,application/json" hidden>
         </div>
       </div>
+    </section>
 
-      <div class="panel">
-        <div class="panel-head">
-          <span data-i18n="settings.log_section"></span>
-          <button class="help" data-help="help.log" aria-label="?">?</button>
-        </div>
-        <div class="panel-body">
-          <label class="check">
-            <input type="checkbox" id="st-log-enabled">
-            <span data-i18n="settings.log.enabled"></span>
-          </label>
-          <div class="prow">
-            <span data-i18n="settings.log.dir"></span>
-            <span class="mono" id="st-log-root">-</span>
-            <button class="sm" data-edit="logdir" data-i18n="settings.edit"></button>
-          </div>
-          <div class="form-grid">
-            <label>
-              <span data-i18n="settings.log.max_size_mb"></span>
-              <input id="st-log-size" type="number" min="0" step="1">
-            </label>
-            <label>
-              <span data-i18n="settings.log.keep_days"></span>
-              <input id="st-log-days" type="number" min="0" step="1">
-            </label>
-          </div>
-          <div class="row-actions">
-            <button class="primary" id="st-save-log" data-i18n="common.save"></button>
-          </div>
+    <section>
+      <h2><span class="title" data-i18n="settings.appearance"></span></h2>
+      <div class="formv">
+        <div>
+          <label data-i18n="settings.theme"></label>
+          <select id="st-theme">
+            <option value="dark" data-i18n="theme.dark"></option>
+            <option value="light" data-i18n="theme.light"></option>
+            <option value="system" data-i18n="theme.system"></option>
+          </select>
         </div>
       </div>
+    </section>
 
-      <div class="panel">
-        <div class="panel-head"><span data-i18n="settings.lifecycle_section"></span></div>
-        <div class="panel-body">
-          <div class="row-actions">
-            <button id="st-restart" data-i18n="settings.restart"></button>
-            <button class="danger" id="st-stop" data-i18n="settings.stop"></button>
-          </div>
+    <section>
+      <h2><span class="title" data-i18n="settings.language"></span></h2>
+      <div class="formv">
+        <div>
+          <select id="st-lang"></select>
         </div>
       </div>
-    </div>
-
-    <div class="col">
-      <div class="panel">
-        <div class="panel-head"><span data-i18n="settings.platform"></span></div>
-        <div class="panel-body props">
-          <div class="prow">
-            <span data-i18n="settings.console"></span>
-            <b class="mono" id="st-admin">-</b>
-            <button class="sm" data-edit="admin" data-i18n="settings.edit"></button>
-          </div>
-          <div class="prow">
-            <span data-i18n="settings.config_path"></span>
-            <span class="mono" id="st-config-path">-</span>
-          </div>
-          <div class="prow">
-            <span data-i18n="settings.instance_root"></span>
-            <span class="mono" id="st-instance-root">-</span>
-          </div>
-          <div class="prow">
-            <span data-i18n="settings.shared_dir"></span>
-            <span class="mono" id="st-shared-dir">-</span>
-            <button class="help" data-help="help.shared" aria-label="?">?</button>
-          </div>
-          <div class="row-actions">
-            <button id="st-export" data-i18n="settings.export"></button>
-            <button id="st-import" data-i18n="settings.import"></button>
-            <input type="file" id="st-import-file" accept=".json,application/json" hidden>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <span data-i18n="settings.dl_section"></span>
-          <button class="help" data-help="help.download" aria-label="?">?</button>
-        </div>
-        <div class="panel-body">
-          <div class="prow">
-            <span data-i18n="settings.dl.dir"></span>
-            <span class="mono" id="st-dl-root">-</span>
-            <button class="sm" data-edit="dldir" data-i18n="settings.edit"></button>
-          </div>
-          <label>
-            <span data-i18n="settings.dl.parallel"></span>
-            <input id="st-dl-parallel" type="number" min="1" max="16" step="1">
-          </label>
-          <div class="row-actions">
-            <button class="primary" id="st-save-dl" data-i18n="common.save"></button>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel" id="about-panel">
-        <div class="panel-head"><span data-i18n="about.title"></span></div>
-        <div class="panel-body">
-          <div class="kv-row" id="about-meta">
-            <span class="mono" id="about-current">-</span>
-            <span id="about-channel">-</span>
-            <span id="about-checked">-</span>
-            <button class="sm" id="about-check" data-i18n="update.check"></button>
-          </div>
-          <div class="about-body" id="about-body"></div>
-        </div>
-      </div>
-    </div>
+    </section>
   </div>
-</section>
+
+  <div class="pcol">
+    <section>
+      <h2><span class="title" data-i18n="settings.log_section"></span><span class="spacer" id="st-log-state"></span></h2>
+      <div class="formv">
+        <div>
+          <label class="sw">
+            <input type="checkbox" id="st-log-enabled">
+            <span class="track"><i></i></span>
+            <span class="swtxt" data-i18n="settings.log.enabled"></span>
+          </label>
+        </div>
+        <div>
+          <label data-i18n="settings.log.dir"></label>
+          <div class="btnrow" style="justify-content:space-between;gap:10px">
+            <span class="mono" id="st-log-root" style="word-break:break-all">-</span>
+            <button class="mini ghost" data-edit="logdir" data-i18n="settings.edit"></button>
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label data-i18n="settings.log.max_size_mb"></label>
+            <input id="st-log-size" type="number" min="0" step="1">
+          </div>
+          <div>
+            <label data-i18n="settings.log.keep_days"></label>
+            <input id="st-log-days" type="number" min="0" step="1">
+          </div>
+        </div>
+        <div><button class="primary" id="st-save-log" data-i18n="common.save"></button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="title" data-i18n="settings.dl_section"></span></h2>
+      <div class="formv">
+        <div>
+          <label data-i18n="settings.dl.dir"></label>
+          <div class="btnrow" style="justify-content:space-between;gap:10px">
+            <span class="mono" id="st-dl-root" style="word-break:break-all">-</span>
+            <button class="mini ghost" data-edit="dldir" data-i18n="settings.edit"></button>
+          </div>
+        </div>
+        <div>
+          <label data-i18n="settings.dl.parallel"></label>
+          <input id="st-dl-parallel" type="number" min="1" max="16" step="1">
+        </div>
+        <div><button class="primary" id="st-save-dl" data-i18n="common.save"></button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="title" data-i18n="settings.lifecycle_section"></span></h2>
+      <div class="formv">
+        <div class="btnrow">
+          <button class="ghost" id="st-restart" data-i18n="settings.restart"></button>
+          <button class="godanger" id="st-stop" data-i18n="settings.stop"></button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

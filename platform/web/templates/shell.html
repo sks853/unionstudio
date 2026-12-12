@@ -5,20 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <script>
+    // 皮肤与语言都在首屏之前定好，避免先白后黑、先中文后英文。
+    (function () {
+      try {
+        var mode = localStorage.getItem('us.theme') || 'dark';
+        var light = mode === 'light' || (mode === 'system' && window.matchMedia &&
+          window.matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+      } catch (_) { /* 隐身模式忽略 */ }
+      try {
+        var lang = localStorage.getItem('us.lang');
+        if (lang && lang !== '{{.Lang}}' && location.search.indexOf('lang=') < 0) {
+          var u = new URL(location.href);
+          u.searchParams.set('lang', lang);
+          location.replace(u.toString());
+        }
+      } catch (_) { /* 忽略 */ }
+    })();
+  </script>
 </head>
 <body>
-  <div class="app">
+  <div class="shell">
     <aside class="side">
       <div class="brand">
-        <span class="logo" aria-hidden="true">US</span>
-        <span class="brand-text">
-          <strong>{{.Product}}</strong>
-          <small>v{{.Version}}</small>
-        </span>
+        <span class="mark" aria-hidden="true">US</span>
+        <div>
+          <h1>{{.Product}}</h1>
+          <p data-i18n="app.tagline"></p>
+        </div>
       </div>
 
-      <nav class="nav" id="nav" aria-label="navigation">
-        {{range .Nav}}<a class="nav-item{{if .Active}} active{{end}}" href="{{.Href}}" data-page="{{.ID}}"><span class="ico" aria-hidden="true"></span><span data-i18n="nav.{{.ID}}">{{.Label}}</span></a>{{end}}
+      <nav id="nav" aria-label="navigation">
+        {{range .Nav}}<a class="nav-item{{if .Active}} active{{end}}" href="{{.Href}}" data-page="{{.ID}}"><span class="ico" aria-hidden="true">{{.Icon}}</span><span data-i18n="nav.{{.ID}}">{{.Label}}</span></a>{{end}}
       </nav>
 
       <div class="side-foot">
@@ -32,32 +51,42 @@
           <span data-i18n="dl.title"></span>
           <span class="dl-badge" id="dl-badge" hidden>0</span>
         </button>
+        <div class="side-meta">v{{.Version}}</div>
       </div>
     </aside>
 
-    <div class="workspace">
-      <header class="top">
-        <h1>{{.Title}}</h1>
-        <div class="spacer"></div>
-        <span class="pill" id="top-state"><span class="dot ok" id="top-dot"></span><span id="top-state-text">-</span></span>
-        <span class="pill mono" id="top-version">v{{.Version}}</span>
+    <div class="body">
+      <header>
+        <div class="ptitle">
+          <b>{{.Title}}</b>
+          <span data-i18n="page.{{.PageID}}.sub"></span>
+        </div>
+        <div class="hright">
+          <div class="chips">
+            <span class="chip"><span data-i18n="chip.version"></span> <b id="chip-version">v{{.Version}}</b></span>
+            <span class="chip"><span data-i18n="chip.uptime"></span> <b id="chip-uptime">-</b></span>
+            <span class="chip"><span data-i18n="chip.plugins"></span> <b id="chip-plugins">-</b></span>
+            <span class="chip"><span data-i18n="chip.downloads"></span> <b id="chip-downloads">-</b></span>
+          </div>
+          <span class="pill" id="conn"><span data-i18n="chip.connecting"></span></span>
+        </div>
       </header>
 
-      <div class="warning-banner" id="warning-banner" role="alert" hidden></div>
+      <div class="banner" id="warning-banner" role="alert" hidden style="margin:14px 22px 0"></div>
 
-      <main class="main" id="main">
+      <main id="main">
         {{.Content}}
       </main>
     </div>
   </div>
 
-  <!-- 下载中心：全局一个入口，任务队列对全部页共用；不占任何页面的版面。 -->
+  <!-- 下载中心：全局一个入口，队列对全部页面共用，不占任何页面的版面。 -->
   <div class="dl-pop" id="dl-pop" hidden>
     <div class="dl-pop-head">
       <h3 data-i18n="dl.title"></h3>
       <div class="spacer"></div>
-      <button type="button" class="sm" id="dl-new" data-i18n="dl.new"></button>
-      <button type="button" class="sm ghost" id="dl-close" aria-label="close">✕</button>
+      <button type="button" class="mini" id="dl-new" data-i18n="dl.new"></button>
+      <button type="button" class="mini ghost" id="dl-close" aria-label="close">✕</button>
     </div>
     <form class="dl-form" id="dl-form" hidden>
       <input name="url" type="text" autocomplete="off" required placeholder="https://…" data-i18n-ph="dl.ph.url">
@@ -67,7 +96,7 @@
         <input name="size" type="number" min="0" step="1" data-i18n-ph="dl.ph.size">
       </div>
       <div class="row-actions">
-        <button class="primary sm" type="submit" data-i18n="dl.create"></button>
+        <button class="primary mini" type="submit" data-i18n="dl.create"></button>
       </div>
       <div class="field-error" id="dl-error" hidden></div>
     </form>
