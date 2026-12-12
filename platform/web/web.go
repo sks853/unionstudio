@@ -23,12 +23,12 @@ import (
 var builtin embed.FS
 
 // 内置页面的 id，服务层据此判断"这个页面是不是平台的"。
+// 下载不是页面：它由外壳左下角的入口与浮层承担，队列是全局的，不随页面切换。
+// 固化保护也不是页面：保护是平台自身的承诺，不需要占用产品界面。
 const (
-	PageOverview  = "overview"
-	PagePlugins   = "plugins"
-	PageDownloads = "downloads"
-	PageSettings  = "settings"
-	PageProtected = "protected"
+	PageOverview = "overview"
+	PagePlugins  = "plugins"
+	PageSettings = "settings"
 )
 
 // Page 是一个可注册的页面。
@@ -51,8 +51,6 @@ func Builtins() []Page {
 	return []Page{
 		{ID: PageOverview, LabelKey: "nav.overview", Order: 10, Template: "overview.html"},
 		{ID: PagePlugins, LabelKey: "nav.plugins", Order: 60, Template: "plugins.html"},
-		{ID: PageDownloads, LabelKey: "nav.downloads", Order: 70, Template: "downloads.html"},
-		{ID: PageProtected, LabelKey: "nav.protected", Order: 80, Template: "protected.html"},
 		{ID: PageSettings, LabelKey: "nav.settings", Order: 90, Template: "settings.html"},
 	}
 }

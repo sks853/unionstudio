@@ -1,11 +1,4 @@
 <section class="page" id="page-overview">
-  <div class="statusbar" role="status">
-    <span class="chip"><span data-i18n="overview.version"></span><b id="ov-version">-</b></span>
-    <span class="chip"><span data-i18n="overview.commit"></span><b id="ov-commit">-</b></span>
-    <span class="chip"><span data-i18n="overview.built"></span><b id="ov-built">-</b></span>
-    <span class="chip"><span data-i18n="overview.uptime"></span><b id="ov-uptime">-</b></span>
-  </div>
-
   <div class="cards">
     <div class="card">
       <span class="card-k" data-i18n="overview.plug_total"></span>
@@ -14,10 +7,6 @@
     <div class="card">
       <span class="card-k" data-i18n="overview.plug_enabled"></span>
       <span class="card-v" id="ov-plug-enabled">-</span>
-    </div>
-    <div class="card">
-      <span class="card-k" data-i18n="overview.plug_protected"></span>
-      <span class="card-v" id="ov-plug-protected">-</span>
     </div>
     <div class="card">
       <span class="card-k" data-i18n="overview.plug_failed"></span>
@@ -38,32 +27,21 @@
   </div>
 
   <div class="panel">
-    <div class="kv-row">
-      <label data-i18n="overview.service"></label>
-      <label class="switch" title="">
-        <input type="checkbox" id="ov-service-on" aria-label="service switch">
-        <span class="switch-ui" aria-hidden="true"></span>
-      </label>
-      <span class="mono" id="ov-service-addr">-</span>
-    </div>
-    <div class="kv-row">
-      <label data-i18n="overview.console"></label>
-      <span class="mono" id="ov-console-addr">-</span>
-    </div>
-    <div class="kv-row">
-      <label data-i18n="overview.config_path"></label>
-      <span class="mono" id="ov-config-path">-</span>
-    </div>
-    <div class="kv-row">
-      <a href="/p/protected">
-        <span data-i18n="overview.protected_count"></span>
-        <b id="ov-protected-count">-</b>
-      </a>
+    <div class="panel-head"><span data-i18n="overview.runtime"></span></div>
+    <div class="panel-body props">
+      <div class="prow"><span data-i18n="overview.version"></span><b class="mono" id="ov-version">-</b></div>
+      <div class="prow"><span data-i18n="overview.commit"></span><span class="mono" id="ov-commit">-</span></div>
+      <div class="prow"><span data-i18n="overview.built"></span><span class="mono" id="ov-built">-</span></div>
+      <div class="prow"><span data-i18n="overview.uptime"></span><span class="mono" id="ov-uptime">-</span></div>
+      <div class="prow"><span data-i18n="overview.console"></span><span class="mono" id="ov-console-addr">-</span></div>
+      <div class="prow"><span data-i18n="overview.config_path"></span><span class="mono" id="ov-config-path">-</span></div>
+      <div class="prow"><span data-i18n="overview.instance_root"></span><span class="mono" id="ov-instance-root">-</span></div>
+      <div class="prow"><span data-i18n="overview.shared_dir"></span><span class="mono" id="ov-shared-dir">-</span></div>
     </div>
   </div>
 
   <div class="panel">
     <div class="panel-head"><span data-i18n="overview.notices"></span></div>
-    <ul class="notice-list" id="ov-notices"></ul>
+    <div class="panel-body"><ul class="notice-list" id="ov-notices"></ul></div>
   </div>
 </section>

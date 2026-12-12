@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Lang}}">
+<html lang="{{.Lang}}" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,22 +7,75 @@
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-name">{{.Product}}</span>
-      <span class="brand-ver" id="brand-version">{{.Version}}</span>
+  <div class="app">
+    <aside class="side">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">US</span>
+        <span class="brand-text">
+          <strong>{{.Product}}</strong>
+          <small>v{{.Version}}</small>
+        </span>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="navigation">
+        {{range .Nav}}<a class="nav-item{{if .Active}} active{{end}}" href="{{.Href}}" data-page="{{.ID}}"><span class="ico" aria-hidden="true"></span><span data-i18n="nav.{{.ID}}">{{.Label}}</span></a>{{end}}
+      </nav>
+
+      <div class="side-foot">
+        <div class="theme-seg" id="theme-seg" role="group" aria-label="theme">
+          <button type="button" data-theme-set="dark" title="深色" data-i18n-title="theme.dark">☾</button>
+          <button type="button" data-theme-set="light" title="浅色" data-i18n-title="theme.light">☀</button>
+          <button type="button" data-theme-set="system" title="跟随系统" data-i18n-title="theme.system">◐</button>
+        </div>
+        <button type="button" class="dl-btn" id="dl-open" aria-haspopup="true" aria-controls="dl-pop">
+          <span class="ico" aria-hidden="true">↓</span>
+          <span data-i18n="dl.title"></span>
+          <span class="dl-badge" id="dl-badge" hidden>0</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="top">
+        <h1>{{.Title}}</h1>
+        <div class="spacer"></div>
+        <span class="pill" id="top-state"><span class="dot ok" id="top-dot"></span><span id="top-state-text">-</span></span>
+        <span class="pill mono" id="top-version">v{{.Version}}</span>
+      </header>
+
+      <div class="warning-banner" id="warning-banner" role="alert" hidden></div>
+
+      <main class="main" id="main">
+        {{.Content}}
+      </main>
     </div>
-    <nav class="nav" id="nav" aria-label="navigation">
-      {{range .Nav}}<a href="{{.Href}}" data-page="{{.ID}}"{{if .Active}} class="on"{{end}}><span data-i18n="nav.{{.ID}}">{{.Label}}</span></a>{{end}}
-    </nav>
-  </header>
+  </div>
 
-  <!-- 外部改动配置被拒时，后端在 status.warning 里给出原文；条放在页面最顶部，避免被页面内容盖住 -->
-  <div class="warning-banner" id="warning-banner" role="alert" hidden></div>
-
-  <main class="main" id="main">
-    {{.Content}}
-  </main>
+  <!-- 下载中心：全局一个入口，任务队列对全部页共用；不占任何页面的版面。 -->
+  <div class="dl-pop" id="dl-pop" hidden>
+    <div class="dl-pop-head">
+      <h3 data-i18n="dl.title"></h3>
+      <div class="spacer"></div>
+      <button type="button" class="sm" id="dl-new" data-i18n="dl.new"></button>
+      <button type="button" class="sm ghost" id="dl-close" aria-label="close">✕</button>
+    </div>
+    <form class="dl-form" id="dl-form" hidden>
+      <input name="url" type="text" autocomplete="off" required placeholder="https://…" data-i18n-ph="dl.ph.url">
+      <input name="dest" type="text" autocomplete="off" data-i18n-ph="dl.ph.dest">
+      <div class="dl-form-row">
+        <input name="sha256" type="text" autocomplete="off" data-i18n-ph="dl.ph.sha">
+        <input name="size" type="number" min="0" step="1" data-i18n-ph="dl.ph.size">
+      </div>
+      <div class="row-actions">
+        <button class="primary sm" type="submit" data-i18n="dl.create"></button>
+      </div>
+      <div class="field-error" id="dl-error" hidden></div>
+    </form>
+    <div class="dl-pop-body">
+      <div id="dl-list"></div>
+      <div class="empty-line" id="dl-empty" hidden data-i18n="dl.empty"></div>
+    </div>
+  </div>
 
   <script>
     window.__i18n = {{.I18nJSON}};

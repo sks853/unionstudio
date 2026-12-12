@@ -15,6 +15,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -292,7 +293,9 @@ type Status struct {
 	// InstanceRoot 是实例根（配置文件所在目录），tmp/data/plugins/downloads/logs 都在它下面。
 	InstanceRoot string `json:"instance_root"`
 	// SharedDir 是跨实例共享的数据根，解析后的绝对路径。
-	SharedDir     string        `json:"shared_dir"`
+	SharedDir string `json:"shared_dir"`
+	// LogRoot 是日志目录解析后的绝对路径；配置里存的是相对实例根的值。
+	LogRoot       string        `json:"log_root"`
 	AdminListen   string        `json:"admin_listen"`
 	ServiceListen string        `json:"service_listen"`
 	ServiceOn     bool          `json:"service_on"`
@@ -338,6 +341,14 @@ func (s *Server) status() Status {
 	}
 	if s.sharedDir != nil {
 		st.SharedDir = s.sharedDir()
+	}
+	// 日志目录：配置里写相对实例根时，这里给出解析后的绝对路径；
+	// 绝对路径原样返回。设置页只展示绝对路径，避免“downloads 到底在哪”。
+	if cfg.Log.Dir != "" {
+		st.LogRoot = cfg.Log.Dir
+		if !filepath.IsAbs(st.LogRoot) {
+			st.LogRoot = filepath.Join(s.st.Dir(), st.LogRoot)
+		}
 	}
 	if !s.startedAt.IsZero() {
 		st.UptimeSec = int64(time.Since(s.startedAt).Seconds())
