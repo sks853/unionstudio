@@ -267,17 +267,14 @@
       p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
   }
 
+  // 运行时长按 USN 的写法压缩：43s / 5m3s / 1h1m，不补零、不显示天数。
   function formatUptime(sec) {
     if (sec == null || isNaN(sec)) return '-';
     sec = Math.floor(sec);
-    var d = Math.floor(sec / 86400);
-    var h = Math.floor((sec % 86400) / 3600);
-    var m = Math.floor((sec % 3600) / 60);
-    var s = sec % 60;
-    var parts = [];
-    if (d) parts.push(d + 'd');
-    parts.push(h + 'h', m + 'm', s + 's');
-    return parts.join(' ');
+    if (sec < 60) return sec + 's';
+    var m = Math.floor(sec / 60), h = Math.floor(m / 60);
+    if (h) return h + 'h' + (m % 60) + 'm';
+    return m + 'm' + (sec % 60) + 's';
   }
 
   function bootPage(fn) {
@@ -294,8 +291,11 @@
     var pop = document.getElementById('dl-pop');
     var openBtn = document.getElementById('dl-open');
     var closeBtn = document.getElementById('dl-close');
-    var addBtn = document.getElementById('dl-add');
-    var list = document.getElementById('dl-list');
+    var queueList = document.getElementById('dl-queue');
+    var historyList = document.getElementById('dl-history');
+    var secQueue = document.getElementById('dl-sec-queue');
+    var secHistory = document.getElementById('dl-sec-history');
+    var body = pop ? pop.querySelector('.dl-pop-body') : null;
     var empty = document.getElementById('dl-empty');
     var badge = document.getElementById('dl-badge');
     var errBox = document.getElementById('dl-error');
@@ -310,7 +310,6 @@
     var open = false;
     var items = [];
     var picked = {};   // id -> true，只记选择，不重建行
-    var rootDir = '';
 
     function showError(msg) {
       if (!errBox) return;
@@ -332,19 +331,30 @@
       return j.origin === 'plugin' || j.origin === 'update' ? j.origin : 'user';
     }
 
-    // 插件下载与升级包各自落在固定目录，界面上不显示路径，只报进度。
-    function destText(j) {
-      if (origin(j) !== 'user' || !j.dest) return '';
-      if (!rootDir) return j.dest;
-      var sep = rootDir.indexOf('\\') >= 0 ? '\\' : '/';
-      return rootDir.replace(/[\\/]+$/, '') + sep + j.dest.split('/').join(sep);
-    }
 
     function findRow(id) {
-      for (var i = 0; i < list.children.length; i++) {
-        if (list.children[i].getAttribute('data-dl-row') === id) return list.children[i];
+      var boxes = [queueList, historyList];
+      for (var b = 0; b < boxes.length; b++) {
+        var box = boxes[b];
+        if (!box) continue;
+        for (var i = 0; i < box.children.length; i++) {
+          if (box.children[i].getAttribute('data-dl-row') === id) return box.children[i];
+        }
       }
       return null;
+    }
+
+    // 在跑的任务进「任务队列」，结束的进「已结束」：队列里带进度、百分比与取消。
+    function isActive(j) {
+      return j.state === 'queued' || j.state === 'running' || j.state === 'paused';
+    }
+
+    function fmtBytes(n) {
+      n = n || 0;
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+      return (n / 1073741824).toFixed(2) + ' GB';
     }
 
     function rowBtn(id, act, text, danger) {
@@ -382,8 +392,6 @@
 
       var meta = el('div', 'dl-item-meta');
       meta.appendChild(el('span', 'mono pct', ''));
-      var dest = el('span', 'mono dl-dest', '');
-      meta.appendChild(dest);
       row.appendChild(meta);
 
       var err = el('div', 'dl-item-err');
@@ -409,12 +417,9 @@
       fill.style.width = pct + '%';
       fill.className = stateClass(j.state);
 
-      row.querySelector('.pct').textContent = pct + '%';
-
-      var dest = row.querySelector('.dl-dest');
-      var dt = destText(j);
-      dest.textContent = dt;
-      dest.hidden = !dt;
+      row.querySelector('.pct').textContent = j.total > 0
+        ? pct + '% · ' + fmtBytes(j.done) + ' / ' + fmtBytes(j.total)
+        : (j.state === 'done' ? '100% · ' + fmtBytes(j.done) : fmtBytes(j.done));
 
       var err = row.querySelector('.dl-item-err');
       if (j.err) {
@@ -424,11 +429,11 @@
         err.hidden = true;
       }
 
-      // 行内动作按状态给：进行中可取消，任何记录都可移除，已完成的才谈得上删文件。
+      // 队列里只给「取消」；「移除记录 / 删除文件」属于已结束的记录，避免同一行两个同义按钮。
       var act = row.querySelector('.dl-item-act');
       var want = [];
       if (j.state === 'queued' || j.state === 'running') want.push(['cancel', t('downloads.act.cancel'), false]);
-      want.push(['unrecord', t('dl.act.unrecord'), false]);
+      else want.push(['unrecord', t('dl.act.unrecord'), false]);
       if (j.state === 'done') want.push(['delete', t('dl.act.delete'), true]);
       var sig = want.map(function (w) { return w[0]; }).join(',');
       if (act.getAttribute('data-sig') !== sig) {
@@ -461,26 +466,38 @@
       var seen = {};
       items.forEach(function (j) {
         seen[j.id] = true;
+        var target = isActive(j) ? queueList : historyList;
         var row = findRow(j.id);
         if (!row) {
           row = buildRow(j);
-          list.appendChild(row);
+          if (target) target.appendChild(row);
+        } else if (target && row.parentNode !== target) {
+          target.appendChild(row);   // 状态变化就换区，不重建节点
         }
         updateRow(row, j);
         var box = row.querySelector('[data-dl-pick]');
         if (box) box.checked = !!picked[j.id];
       });
-      Array.prototype.slice.call(list.children).forEach(function (child) {
-        if (!seen[child.getAttribute('data-dl-row')]) child.remove();
+      [queueList, historyList].forEach(function (box) {
+        if (!box) return;
+        Array.prototype.slice.call(box.children).forEach(function (child) {
+          if (!seen[child.getAttribute('data-dl-row')]) child.remove();
+        });
       });
+      var qn = queueList ? queueList.children.length : 0;
+      var hn = historyList ? historyList.children.length : 0;
+      if (secQueue) secQueue.hidden = qn === 0;
+      if (secHistory) secHistory.hidden = hn === 0;
       if (empty) empty.hidden = items.length > 0;
+      // 没有任何任务时，批量工具条整排是死的，直接收起来。
+      var tools = pop.querySelector('.dl-tools');
+      if (tools) tools.hidden = items.length === 0;
       syncBulk();
     }
 
     async function refresh() {
       try {
         var data = await api('/api/downloads');
-        if (data && data.root) rootDir = data.root;
         render((data && data.items) || []);
       } catch (e) {
         showError(e.message);
@@ -515,81 +532,8 @@
       closePop();
     });
 
-    if (addBtn) {
-      addBtn.addEventListener('click', function () {
-        openModal({
-          title: t('dl.add'),
-          onMount: function (dlg, body, actions) {
-            var f = document.createElement('form');
-            f.className = 'dl-add-form';
-            f.noValidate = true;
-            function field(labelKey, name, phKey, required) {
-              var wrap = el('div', 'field');
-              var lb = el('label', '', t(labelKey));
-              var input = document.createElement('input');
-              input.type = 'text';
-              input.name = name;
-              input.autocomplete = 'off';
-              if (required) input.required = true;
-              if (phKey) input.placeholder = t(phKey);
-              wrap.appendChild(lb);
-              wrap.appendChild(input);
-              f.appendChild(wrap);
-              return input;
-            }
-            var urlIn = field('dl.field.url', 'url', 'dl.ph.url', true);
-            var nameIn = field('dl.field.name', 'name', 'dl.ph.name', false);
-            var dirIn = field('dl.field.dir', 'dir', 'dl.ph.dir', false);
-            body.appendChild(f);
-
-            var submit = document.createElement('button');
-            submit.type = 'button';
-            submit.className = 'primary';
-            submit.textContent = t('dl.add');
-            var cancel = document.createElement('button');
-            cancel.type = 'button';
-            cancel.className = 'ghost';
-            cancel.textContent = t('common.cancel');
-            cancel.addEventListener('click', closeModal);
-            actions.appendChild(cancel);
-            actions.appendChild(submit);
-
-            submit.addEventListener('click', async function () {
-              var url = urlIn.value.trim();
-              if (!url) { urlIn.focus(); return; }
-              var name = nameIn.value.trim();
-              if (!name) {
-                try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() || ''); }
-                catch (_) { name = ''; }
-              }
-              if (!name) { nameIn.focus(); return; }
-              var dir = dirIn.value.trim().replace(/^[\\/]+|[\\/]+$/g, '');
-              var dest = dir ? dir + '/' + name : name;
-              submit.disabled = true;
-              try {
-                await api('/api/downloads', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ url: url, dest: dest, name: name, sha256: '', size: 0 })
-                });
-                showError('');
-                closeModal();
-                refresh();
-              } catch (err) {
-                showError(err.message);
-                submit.disabled = false;
-              }
-            });
-            urlIn.focus();
-            f.addEventListener('keydown', function (e) {
-              if (e.key === 'Enter') { e.preventDefault(); submit.click(); }
-            });
-          }
-        });
-      });
-    }
-
-    list.addEventListener('change', function (e) {
+    // 下载能力只对宿主/插件开放，界面不提供「新建下载」：谁的下载谁自己发起、自己渲染。
+    if (body) body.addEventListener('change', function (e) {
       var box = e.target && e.target.getAttribute ? e.target : null;
       if (!box || !box.hasAttribute('data-dl-pick')) return;
       var id = box.getAttribute('data-dl-pick');
@@ -615,7 +559,7 @@
       delete picked[id];
     }
 
-    list.addEventListener('click', async function (e) {
+    if (body) body.addEventListener('click', async function (e) {
       var btn = e.target.closest ? e.target.closest('[data-dl-act]') : null;
       if (!btn) return;
       try {
@@ -697,10 +641,10 @@
       if (ul.__sig === sig) return;
       ul.__sig = sig;
       ul.innerHTML = '';
-      if (!notices.length) {
-        ul.appendChild(el('li', 'notice-text', t('common.empty')));
-        return;
-      }
+      // 没有通知就不留一个空面板占版面。
+      var sec = document.getElementById('ov-notices-sec');
+      if (sec) sec.hidden = notices.length === 0;
+      if (!notices.length) return;
       notices.forEach(function (n) {
         var li = el('li', n.level || '');
         li.appendChild(el('span', 'notice-level', t('overview.lvl.' + (n.level || 'info'))));
@@ -808,33 +752,31 @@
 
       var meta = el('div', 'pmeta');
       meta.appendChild(el('span', 'mono', p.id));
-      meta.appendChild(el('span', '', t('plugins.protocol', { ver: p.protocol_version || 1 })));
       card.appendChild(meta);
-
-      if (p.description) card.appendChild(el('div', 'pdesc', p.description));
 
       // 挂载入口：只列真实可点的地址，public 与否放在 title 里，不占一行。
       var chips = el('div', 'pchips');
+      var added = {};
       (p.mounts || []).forEach(function (m) {
+        added[m.path.replace(/\/+$/, '')] = true;
         var a = el('a', 'cap-chip', m.path);
         a.href = m.path;
         a.title = m.public ? t('plugins.mount_public') : t('plugins.mount_admin');
         chips.appendChild(a);
       });
-      if (p.service && p.service.state === 'running') {
-        var root = el('a', 'cap-chip', '/plugin/' + p.id + '/');
-        root.href = '/plugin/' + p.id + '/';
+      // 根地址与 mount 常指向同一处，重复的就不再列一遍。
+      var rootPath = '/plugin/' + p.id;
+      if (p.service && p.service.state === 'running' && !added[rootPath]) {
+        var root = el('a', 'cap-chip', rootPath + '/');
+        root.href = rootPath + '/';
         chips.appendChild(root);
-      }
-      if (p.service && p.service.pid != null) {
-        chips.appendChild(el('span', 'cap-chip', t('plugins.svc_pid') + ' ' + p.service.pid));
       }
       if (chips.children.length) card.appendChild(chips);
 
       if (p.error) card.appendChild(el('div', 'perr', p.error));
       else if (p.offline && p.offline_msg) card.appendChild(el('div', 'perr', p.offline_msg));
 
-      // 常驻运行态
+      // 常驻运行态只报运行时长；重启次数、连接数属于排错细节，不进界面。
       if (p.service && p.kind === 'service') {
         var svc = p.service;
         var line = el('div', 'pmeta');
@@ -843,8 +785,6 @@
         up.setAttribute('data-at', String(Date.now()));
         up.textContent = t('plugins.svc_uptime', { v: formatUptime(svc.uptime_sec || 0) });
         line.appendChild(up);
-        line.appendChild(el('span', '', t('plugins.svc_restarts', { v: svc.restarts })));
-        line.appendChild(el('span', '', t('plugins.svc_conns', { v: svc.connections })));
         card.appendChild(line);
         if (svc.last_error) card.appendChild(el('div', 'perr', svc.last_error));
       }
@@ -852,15 +792,17 @@
       var act = el('div', 'pacts');
       act.appendChild(actionBtn(t('plugins.act.config'), 'config', p.id));
 
-      var isPageOnly = p.kind !== 'service' && !p.entry;
-      if (!isPageOnly) {
-        act.appendChild(actionBtn(t('plugins.act.run'), 'run', p.id, { disabled: !p.loaded }));
-        if (p.kind === 'service') {
-          var state = p.service ? p.service.state : '';
-          act.appendChild(actionBtn(t('plugins.svc_start'), 'start', p.id, { disabled: state === 'running' }));
-          act.appendChild(actionBtn(t('plugins.svc_stop'), 'stop', p.id, { disabled: state === 'stopped' }));
-          act.appendChild(actionBtn(t('plugins.svc_restart'), 'restart', p.id));
+      // 服务型插件用页面入口操作，不提供「试跑」；启动/停止按当前状态二选一。
+      if (p.kind === 'service') {
+        var state = p.service ? p.service.state : '';
+        if (state === 'running') {
+          act.appendChild(actionBtn(t('plugins.svc_stop'), 'stop', p.id));
+        } else {
+          act.appendChild(actionBtn(t('plugins.svc_start'), 'start', p.id));
         }
+        act.appendChild(actionBtn(t('plugins.svc_restart'), 'restart', p.id));
+      } else if (p.entry) {
+        act.appendChild(actionBtn(t('plugins.act.run'), 'run', p.id, { disabled: !p.loaded }));
       }
       act.appendChild(actionBtn(p.enabled ? t('plugins.act.disable') : t('plugins.act.enable'), 'toggle', p.id, {
         disabled: !!p.protected
@@ -886,16 +828,18 @@
 
     function renderRows(next) {
       items = next;
+      var loaded = next.filter(function (p) { return p.loaded; }).length;
+      var count = t('plugins.loaded_count', { n: loaded, m: next.length });
       var sig = next.map(stableKey).join('\n');
       if (list.__sig === sig) {
-        if (countPill) countPill.textContent = String(next.length);
+        if (countPill) countPill.textContent = count;
         return;
       }
       list.__sig = sig;
       list.innerHTML = '';
       next.forEach(function (p) { list.appendChild(buildRow(p)); });
       if (empty) empty.hidden = next.length > 0;
-      if (countPill) countPill.textContent = String(next.length);
+      if (countPill) countPill.textContent = count;
     }
 
     async function refresh() {
@@ -1135,6 +1079,9 @@
     var fileInput = document.getElementById('pl-install-file');
     if (installBtn && fileInput) {
       installBtn.addEventListener('click', function () { fileInput.click(); });
+      // 空列表里的安装入口与工具栏那个是同一个动作。
+      var emptyInstall = document.getElementById('pl-install-empty');
+      if (emptyInstall) emptyInstall.addEventListener('click', function () { fileInput.click(); });
       fileInput.addEventListener('change', async function () {
         var file = fileInput.files && fileInput.files[0];
         if (!file) return;
@@ -1188,7 +1135,6 @@
       setChecked('st-log-enabled', !!(cfg.log && cfg.log.enabled));
       setValue('st-log-size', cfg.log && cfg.log.max_size_mb);
       setValue('st-log-days', cfg.log && cfg.log.keep_days);
-      setValue('st-dl-parallel', cfg.download && cfg.download.parallel);
     }
 
     // 路径一律展示解析后的绝对路径：配置里存的是相对实例根的值，
@@ -1247,22 +1193,6 @@
       });
     }
 
-    var saveDl = document.getElementById('st-save-dl');
-    if (saveDl) {
-      saveDl.addEventListener('click', async function () {
-        try {
-          await postConfig({
-            download: {
-              dir: (draft && draft.download && draft.download.dir) || 'downloads',
-              parallel: num('st-dl-parallel', 2)
-            }
-          });
-          hideError();
-          await load();
-          pollStatus();
-        } catch (e) { showError(e.message); }
-      });
-    }
 
     // 监听与目录的编辑弹层：单项修改，确认后整份配置提交。
     function openEditModal(kind) {
@@ -1426,7 +1356,7 @@
     var d = st.downloads || {};
     if (st.version) setText('chip-version', 'v' + st.version);
     setText('chip-plugins', (p.enabled || 0) + '/' + (p.total || 0));
-    setText('chip-downloads', (d.done || 0) + '/' + (d.total || 0));
+    setText('chip-downloads', d.running || 0);
     var conn = document.getElementById('conn');
     if (conn) {
       conn.className = 'pill ok';

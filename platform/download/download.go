@@ -72,7 +72,14 @@ func (q *Queue) attempt(ctx context.Context, j *Job, opt Options, destAbs, partA
 		}
 		start = 0
 		j.Done = 0
+		// 总大小优先取响应头，服务端不给时退回入队时声明的字节数；
+		// 拿不到就只能按已下载字节数展示，不编一个假总数。
 		j.Total = 0
+		if resp.ContentLength > 0 {
+			j.Total = resp.ContentLength
+		} else if opt.Size > 0 {
+			j.Total = opt.Size
+		}
 	case http.StatusPartialContent:
 		total, cStart, ok := parseContentRange(resp.Header.Get("Content-Range"))
 		if !ok || cStart != start {
@@ -82,6 +89,8 @@ func (q *Queue) attempt(ctx context.Context, j *Job, opt Options, destAbs, partA
 		}
 		if total >= 0 {
 			j.Total = total
+		} else if opt.Size > 0 {
+			j.Total = opt.Size
 		}
 		f, err = os.OpenFile(partAbs, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {

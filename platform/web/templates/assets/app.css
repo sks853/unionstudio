@@ -179,6 +179,9 @@ section > h2 .spacer {
 }
 
 .empty { padding: 26px 14px; text-align: center; color: var(--dim2); font-size: 12px; }
+/* 空状态里带操作按钮时竖排，按钮与文字留一行间距。 */
+.empty > span { display: block; }
+.empty > button { margin-top: 10px; }
 
 /* 通知列表 */
 .notice-list { list-style: none; margin: 0; padding: 6px 14px 10px; display: flex; flex-direction: column; }
@@ -369,6 +372,13 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .dl-check input { margin: 0; }
 .dl-count { font-size: 11px; color: var(--dim2); font-variant-numeric: tabular-nums; }
 .dl-pop-body { overflow: auto; padding: 4px 12px 10px; }
+.dl-sec + .dl-sec { margin-top: 10px; }
+.dl-sec-head {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10.5px; letter-spacing: .4px; color: var(--dim2);
+  padding: 6px 0 2px; border-bottom: 1px solid var(--line);
+}
+.dl-sec-num { margin-left: auto; font-variant-numeric: tabular-nums; }
 .dl-pop > .field-error { padding: 0 12px 10px; }
 .dl-item { display: flex; flex-direction: column; gap: 5px; padding: 9px 0; border-bottom: 1px dashed var(--line); }
 .dl-item:last-child { border-bottom: none; }
@@ -384,7 +394,6 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .dl-tag.update { color: var(--warn); border-color: rgba(255, 196, 87, .35); }
 .dl-item-meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 10.5px; color: var(--dim2); font-variant-numeric: tabular-nums; }
 .dl-item-meta .pct { flex: none; font-family: var(--mono); color: var(--dim); }
-.dl-item-meta .dl-dest { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .dl-item-err { font-size: 10.5px; color: var(--err); word-break: break-all; }
 .dl-item .bar { height: 5px; border-radius: 4px; background: var(--panel3); overflow: hidden; }
 .dl-item .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 4px; transition: width .3s ease; }
@@ -393,7 +402,6 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .dl-item-act { display: flex; align-items: center; gap: 2px; flex: none; }
 .dl-item-act button { padding: 2px 6px; font-size: 11px; min-width: 0; }
 .dl-item-act button.danger { color: var(--err); }
-.dl-add-form { display: flex; flex-direction: column; gap: 10px; }
 .empty-line { padding: 22px 0; text-align: center; color: var(--dim2); font-size: 12px; }
 
 /* ---------- 弹层内的字段与零散元素 ---------- */

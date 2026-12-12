@@ -50,8 +50,8 @@ type Page struct {
 func Builtins() []Page {
 	return []Page{
 		{ID: PageOverview, LabelKey: "nav.overview", Order: 10, Template: "overview.html"},
-		{ID: PagePlugins, LabelKey: "nav.plugins", Order: 60, Template: "plugins.html"},
-		{ID: PageSettings, LabelKey: "nav.settings", Order: 90, Template: "settings.html"},
+		{ID: PageSettings, LabelKey: "nav.settings", Order: 60, Template: "settings.html"},
+		{ID: PagePlugins, LabelKey: "nav.plugins", Order: 90, Template: "plugins.html"},
 	}
 }
 

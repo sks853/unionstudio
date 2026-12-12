@@ -80,7 +80,6 @@
     <div class="dl-pop-head">
       <h3 data-i18n="dl.title"></h3>
       <div class="spacer"></div>
-      <button type="button" class="mini" id="dl-add" data-i18n="dl.add"></button>
       <button type="button" class="mini ghost" id="dl-close" aria-label="close">✕</button>
     </div>
     <div class="dl-tools">
@@ -92,7 +91,16 @@
       <button type="button" class="mini danger" id="dl-bulk-delete" data-i18n="dl.bulk.delete" disabled></button>
     </div>
     <div class="dl-pop-body">
-      <div id="dl-list"></div>
+      <div class="dl-sec" id="dl-sec-queue" hidden>
+        <div class="dl-sec-head">
+          <span data-i18n="dl.section.queue"></span>
+        </div>
+        <div id="dl-queue"></div>
+      </div>
+      <div class="dl-sec" id="dl-sec-history" hidden>
+        <div class="dl-sec-head"><span data-i18n="dl.section.history"></span></div>
+        <div id="dl-history"></div>
+      </div>
       <div class="empty-line" id="dl-empty" hidden data-i18n="dl.empty"></div>
     </div>
     <div class="field-error" id="dl-error" hidden></div>
