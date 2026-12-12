@@ -1,0 +1,24 @@
+{
+  "listen": "127.0.0.1:8080",
+  "admin_listen": "127.0.0.1:8081",
+  "shared_dir": "D:\\workspace\\HDM\\code\\go\\.unionstudio",
+  "log": {
+    "enabled": false,
+    "dir": "logs",
+    "max_size_mb": 0,
+    "keep_days": 7
+  },
+  "download": {
+    "dir": "downloads",
+    "parallel": 2
+  },
+  "update": {
+    "feed_url": "",
+    "channel": "stable",
+    "auto_check": true,
+    "check_interval_hours": 24,
+    "allow_insecure": false,
+    "allow_downgrade": false
+  },
+  "plugins": []
+}

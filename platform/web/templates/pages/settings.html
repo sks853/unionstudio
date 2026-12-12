@@ -1,0 +1,85 @@
+<section class="page" id="page-settings">
+  <div class="inline-error" id="st-error" role="alert" hidden></div>
+
+  <div class="panel">
+    <div class="panel-head" data-i18n="settings.config_section"></div>
+    <div class="kv-row">
+      <label data-i18n="settings.admin_listen"></label>
+      <span class="mono" id="st-admin">-</span>
+      <button class="mini" data-edit="admin" data-i18n="settings.edit"></button>
+    </div>
+    <div class="kv-row">
+      <label data-i18n="settings.service_listen"></label>
+      <span class="mono" id="st-service">-</span>
+      <button class="mini" data-edit="service" data-i18n="settings.edit"></button>
+    </div>
+    <div class="kv-row">
+      <label data-i18n="settings.shared_dir"></label>
+      <span class="mono" id="st-shared-dir">-</span>
+      <button class="help" data-help="help.shared" aria-label="?">?</button>
+    </div>
+    <div class="row-actions">
+      <button class="primary" id="st-save" data-i18n="common.save"></button>
+      <button id="st-export" data-i18n="settings.export"></button>
+      <button id="st-import" data-i18n="settings.import"></button>
+      <input type="file" id="st-import-file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <span data-i18n="settings.log_section"></span>
+      <button class="help" data-help="help.log" aria-label="?">?</button>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="st-log-enabled">
+      <span data-i18n="settings.log.enabled"></span>
+    </label>
+    <label>
+      <span data-i18n="settings.log.dir"></span>
+      <input id="st-log-dir" type="text">
+    </label>
+    <label>
+      <span data-i18n="settings.log.max_size_mb"></span>
+      <input id="st-log-size" type="number" min="0" step="1">
+    </label>
+    <label>
+      <span data-i18n="settings.log.keep_days"></span>
+      <input id="st-log-days" type="number" min="0" step="1">
+    </label>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <span data-i18n="settings.dl_section"></span>
+      <button class="help" data-help="help.download" aria-label="?">?</button>
+    </div>
+    <label>
+      <span data-i18n="settings.dl.dir"></span>
+      <input id="st-dl-dir" type="text">
+    </label>
+    <label>
+      <span data-i18n="settings.dl.parallel"></span>
+      <input id="st-dl-parallel" type="number" min="0" max="16" step="1">
+    </label>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head" data-i18n="settings.lifecycle_section"></div>
+    <div class="row-actions">
+      <button id="st-restart" data-i18n="settings.restart"></button>
+      <button class="danger" id="st-stop" data-i18n="settings.stop"></button>
+    </div>
+  </div>
+
+  <div class="panel" id="about-panel">
+    <div class="panel-head" data-i18n="about.title"></div>
+    <div class="kv-row">
+      <span class="mono" id="about-current">-</span>
+      <span id="about-channel">-</span>
+      <span id="about-checked">-</span>
+      <button class="mini" id="about-check" data-i18n="update.check"></button>
+    </div>
+    <div class="about-body" id="about-body"></div>
+  </div>
+</section>

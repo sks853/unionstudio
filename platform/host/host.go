@@ -1,0 +1,530 @@
+// Package host 是「插件能向平台要什么」的唯一出入口。
+//
+// 插件进程与平台之间只有一条通道：stdout 上一行带 host 字段的 JSON。本包
+// 负责把这行帧分发给具体实现，并守住三件事——
+//
+//  1. 白名单：没注册过的方法一律 UNSUPPORTED，不能因为"参数不对"而漏到内部；
+//  2. 越权：插件只能读写自己清单里声明过的东西，读不到别家的参数；
+//  3. 保护：插件请求停用/移除别的插件时，受保护项必须被挡住并给出可读原因。
+//
+// 平台内置了 log/notify/progress/config/secret/download 与插件管理这几组方法；
+// 产品通过 Dispatcher.Register 追加自己的方法，不需要改平台代码。
+package host
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// 错误码是固定集合，插件按码分支；新增码要同时改协议文档与两侧实现。
+const (
+	CodeUnsupported = "UNSUPPORTED"
+	CodeBadParams   = "BAD_PARAMS"
+	CodeNotFound    = "NOT_FOUND"
+	CodeRateLimited = "RATE_LIMITED"
+	CodeForbidden   = "FORBIDDEN"
+	CodeProtected   = "PROTECTED"
+	CodeInternal    = "INTERNAL"
+)
+
+// ErrProtected 是「目标是受保护项」的哨兵错误。
+// 插件管理器与配置层都用它表达拒绝原因，这里据此翻成 PROTECTED 码，
+// 这样三条路径（改配置、调接口、插件宿主调用）给出的是同一个结论。
+var ErrProtected = errors.New("受保护项，不可修改")
+
+// ErrForbidden 是「调用方没有这个权限」的哨兵错误。
+var ErrForbidden = errors.New("没有权限")
+
+// 宿主侧的配额与保留量。
+const (
+	// notifyPerMinute 是 notify 的每分钟上限，超限回 RATE_LIMITED。
+	notifyPerMinute = 10
+	// notifyKeep 是内存里保留的最近通知条数，供面板展示。
+	notifyKeep = 20
+)
+
+// Notice 是一条插件通过宿主发出来的通知。
+type Notice struct {
+	Level string    `json:"level"`
+	Text  string    `json:"text"`
+	At    time.Time `json:"at"`
+}
+
+// Progress 是插件最近一次上报的进度，只做展示，不参与调度。
+type Progress struct {
+	Phase string    `json:"phase"`
+	Done  int64     `json:"done"`
+	Total int64     `json:"total"`
+	At    time.Time `json:"at"`
+}
+
+// State 是跨调用保留的插件状态：通知、进度与限流窗口。
+// 一次调用一个进程，但这些状态属于「这个插件」而不是某一次调用。
+type State struct {
+	mu       sync.Mutex
+	notices  []Notice
+	progress Progress
+	sends    []time.Time
+}
+
+// NewState 返回一个空状态，管理器为每个插件持有一个。
+func NewState() *State { return &State{} }
+
+// Notices 返回通知的拷贝，最近的在后面。
+func (s *State) Notices() []Notice {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Notice(nil), s.notices...)
+}
+
+// Progress 返回最近一次进度；没有上报过时 ok 为 false。
+func (s *State) Progress() (Progress, bool) {
+	if s == nil {
+		return Progress{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.progress.At.IsZero() {
+		return Progress{}, false
+	}
+	return s.progress, true
+}
+
+// Field 是清单里的一项参数在宿主侧的视图。
+// 平台不解释参数的语义，只区分「是不是凭据」——凭据要打码。
+type Field struct {
+	Key        string
+	Credential bool
+}
+
+// Call 是一次宿主调用的完整上下文。
+type Call struct {
+	PluginID     string
+	Method       string
+	FrameID      string
+	Params       json.RawMessage
+	Fields       []Field
+	Values       map[string]string
+	Capabilities []string
+	State        *State
+	Now          func() time.Time
+	// Mask 给凭据打码，由插件包提供，避免两处各写一份规则。
+	Mask func(string) string
+	Logf func(level, msg string)
+}
+
+func (c Call) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func (c Call) state() *State {
+	if c.State != nil {
+		return c.State
+	}
+	return &State{}
+}
+
+// HasCapability 判断调用方插件是否声明了某个能力。
+func (c Call) HasCapability(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	for _, v := range c.Capabilities {
+		if strings.ToLower(strings.TrimSpace(v)) == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Reply 是分发的结论。帧的组装（v/id 回填）由插件包负责，这里只管语义。
+type Reply struct {
+	OK         bool
+	Code       string
+	Message    string
+	Retry      bool
+	RetryAfter int
+	Result     any
+}
+
+func ok(result any) Reply { return Reply{OK: true, Result: result} }
+
+func fail(code, msg string) Reply { return Reply{OK: false, Code: code, Message: msg} }
+
+// Handler 是一个宿主方法的实现。
+type Handler func(Call) Reply
+
+// Dispatcher 持有方法表。注册是显式的，没有默认放行。
+type Dispatcher struct {
+	mu      sync.RWMutex
+	methods map[string]Handler
+}
+
+// New 返回一个只认识内置方法的分发器。
+func New() *Dispatcher {
+	return &Dispatcher{methods: map[string]Handler{}}
+}
+
+// Register 追加一个宿主方法。重复注册会覆盖，产品可以借它替换默认实现。
+func (d *Dispatcher) Register(method string, h Handler) {
+	method = strings.TrimSpace(method)
+	if method == "" || h == nil {
+		return
+	}
+	d.mu.Lock()
+	d.methods[method] = h
+	d.mu.Unlock()
+}
+
+// Methods 返回已注册的方法名，按字母序，供状态页展示"这一版能兑现什么"。
+func (d *Dispatcher) Methods() []string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	out := make([]string, 0, len(d.methods))
+	for m := range d.methods {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Handle 分发一次调用。未注册的方法回 UNSUPPORTED——插件据此知道是平台
+// 不支持，而不是自己的参数写错了。
+func (d *Dispatcher) Handle(c Call) Reply {
+	method := strings.TrimSpace(c.Method)
+	d.mu.RLock()
+	h := d.methods[method]
+	d.mu.RUnlock()
+	if h == nil {
+		return fail(CodeUnsupported, "平台不认识这个方法: "+method)
+	}
+	return h(c)
+}
+
+// ---------- 内置方法 ----------
+
+// Downloader 是下载队列在宿主侧的接口，由 app 注入。
+// pluginID 用来给插件的落盘路径加沙箱前缀：插件只能写自己那份目录。
+type Downloader interface {
+	Enqueue(pluginID, url, dest, sha256 string, size int64) (Job, error)
+	Status(pluginID, id string) (Job, bool)
+	List(pluginID string) []Job
+	Cancel(pluginID, id string) error
+}
+
+// Job 是下载任务在宿主侧的视图。
+type Job struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	Dest      string    `json:"dest"`
+	SHA256    string    `json:"sha256,omitempty"`
+	Done      int64     `json:"done"`
+	Total     int64     `json:"total"`
+	State     string    `json:"state"`
+	Err       string    `json:"err,omitempty"`
+	Attempts  int       `json:"attempts"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// PluginAdmin 是插件管理在宿主侧的接口，受保护项的拒绝由实现方返回
+// host.ErrProtected，这里统一翻成 PROTECTED 码。
+type PluginAdmin interface {
+	SetEnabled(id string, enabled bool) error
+	Remove(id string) error
+}
+
+// Core 是内置方法需要的依赖，缺哪一项就关掉哪一组方法——不假装成功。
+type Core struct {
+	Download Downloader
+	Plugins  PluginAdmin
+}
+
+// RegisterCore 注册平台内置的宿主方法。
+func (d *Dispatcher) RegisterCore(c Core) {
+	d.Register("log.write", logWrite)
+	d.Register("notify", notify)
+	d.Register("progress.report", progressReport)
+	d.Register("config.get", configGet)
+	d.Register("secret.get", secretGet)
+	if c.Download != nil {
+		d.Register("download.enqueue", downloadEnqueue(c.Download))
+		d.Register("download.status", downloadStatus(c.Download))
+		d.Register("download.list", downloadList(c.Download))
+		d.Register("download.cancel", downloadCancel(c.Download))
+	}
+	if c.Plugins != nil {
+		d.Register("plugin.set_enabled", pluginSetEnabled(c.Plugins))
+		d.Register("plugin.remove", pluginRemove(c.Plugins))
+	}
+}
+
+func logWrite(c Call) Reply {
+	var p struct {
+		Level  string         `json:"level"`
+		Msg    string         `json:"msg"`
+		Fields map[string]any `json:"fields"`
+	}
+	if err := decode(c.Params, &p); err != nil {
+		return fail(CodeBadParams, err.Error())
+	}
+	if strings.TrimSpace(p.Msg) == "" {
+		return fail(CodeBadParams, "msg 必填")
+	}
+	level := normalizeLevel(p.Level)
+	var extra string
+	if len(p.Fields) > 0 {
+		keys := make([]string, 0, len(p.Fields))
+		for k := range p.Fields {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		var b strings.Builder
+		for _, k := range keys {
+			b.WriteString(" " + k + "=" + fmt.Sprint(maskValue(c, k, p.Fields[k])))
+		}
+		extra = b.String()
+	}
+	if c.Logf != nil {
+		c.Logf(level, p.Msg+extra)
+	}
+	return ok(struct{}{})
+}
+
+func notify(c Call) Reply {
+	var p struct {
+		Level string `json:"level"`
+		Text  string `json:"text"`
+	}
+	if err := decode(c.Params, &p); err != nil {
+		return fail(CodeBadParams, err.Error())
+	}
+	text := strings.TrimSpace(p.Text)
+	if text == "" {
+		return fail(CodeBadParams, "text 必填")
+	}
+	now := c.now()
+	st := c.state()
+	st.mu.Lock()
+	// 滑窗：只保留一分钟内的发送记录，超限时给出还需等待的秒数。
+	cut := now.Add(-time.Minute)
+	kept := st.sends[:0]
+	for _, t := range st.sends {
+		if t.After(cut) {
+			kept = append(kept, t)
+		}
+	}
+	st.sends = kept
+	if len(st.sends) >= notifyPerMinute {
+		wait := int(st.sends[0].Add(time.Minute).Sub(now).Seconds()) + 1
+		st.mu.Unlock()
+		if wait < 1 {
+			wait = 1
+		}
+		return Reply{OK: false, Code: CodeRateLimited, Message: "调用过于频繁", Retry: true, RetryAfter: wait}
+	}
+	st.sends = append(st.sends, now)
+	st.notices = append(st.notices, Notice{Level: normalizeLevel(p.Level), Text: text, At: now})
+	if len(st.notices) > notifyKeep {
+		st.notices = append([]Notice(nil), st.notices[len(st.notices)-notifyKeep:]...)
+	}
+	st.mu.Unlock()
+
+	if c.Logf != nil {
+		c.Logf(normalizeLevel(p.Level), text)
+	}
+	return ok(struct{}{})
+}
+
+func progressReport(c Call) Reply {
+	var p struct {
+		Phase string `json:"phase"`
+		Done  int64  `json:"done"`
+		Total int64  `json:"total"`
+	}
+	if err := decode(c.Params, &p); err != nil {
+		return fail(CodeBadParams, err.Error())
+	}
+	phase := strings.TrimSpace(p.Phase)
+	if phase == "" {
+		phase = "working"
+	}
+	st := c.state()
+	st.mu.Lock()
+	st.progress = Progress{Phase: phase, Done: p.Done, Total: p.Total, At: c.now()}
+	st.mu.Unlock()
+	return ok(struct{}{})
+}
+
+func configGet(c Call) Reply {
+	out := make(map[string]string, len(c.Fields))
+	for _, f := range c.Fields {
+		out[f.Key] = c.Values[f.Key]
+	}
+	return ok(out)
+}
+
+func secretGet(c Call) Reply {
+	var p struct {
+		Key string `json:"key"`
+	}
+	if err := decode(c.Params, &p); err != nil {
+		return fail(CodeBadParams, err.Error())
+	}
+	key := strings.ToLower(strings.TrimSpace(p.Key))
+	if key == "" {
+		return fail(CodeBadParams, "key 必填")
+	}
+	for _, f := range c.Fields {
+		if strings.ToLower(f.Key) == key {
+			return ok(map[string]string{"value": c.Values[f.Key]})
+		}
+	}
+	return fail(CodeNotFound, "这份清单没有声明该参数: "+p.Key)
+}
+
+func downloadEnqueue(dl Downloader) Handler {
+	return func(c Call) Reply {
+		var p struct {
+			URL    string `json:"url"`
+			Dest   string `json:"dest"`
+			SHA256 string `json:"sha256"`
+			Size   int64  `json:"size"`
+		}
+		if err := decode(c.Params, &p); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		job, err := dl.Enqueue(c.PluginID, p.URL, p.Dest, p.SHA256, p.Size)
+		if err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		return ok(job)
+	}
+}
+
+func downloadStatus(dl Downloader) Handler {
+	return func(c Call) Reply {
+		var p struct {
+			ID string `json:"id"`
+		}
+		if err := decode(c.Params, &p); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		job, found := dl.Status(c.PluginID, p.ID)
+		if !found {
+			return fail(CodeNotFound, "没有这个下载任务: "+p.ID)
+		}
+		return ok(job)
+	}
+}
+
+func downloadList(dl Downloader) Handler {
+	return func(c Call) Reply {
+		return ok(map[string]any{"items": dl.List(c.PluginID)})
+	}
+}
+
+func downloadCancel(dl Downloader) Handler {
+	return func(c Call) Reply {
+		var p struct {
+			ID string `json:"id"`
+		}
+		if err := decode(c.Params, &p); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		if err := dl.Cancel(c.PluginID, p.ID); err != nil {
+			if errors.Is(err, ErrProtected) {
+				return fail(CodeProtected, err.Error())
+			}
+			return fail(CodeNotFound, err.Error())
+		}
+		return ok(struct{}{})
+	}
+}
+
+func pluginSetEnabled(pa PluginAdmin) Handler {
+	return func(c Call) Reply {
+		var p struct {
+			ID      string `json:"id"`
+			Enabled bool   `json:"enabled"`
+		}
+		if err := decode(c.Params, &p); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		// 改别人的启停是管理动作，必须自己声明过这个能力。
+		// 否则任意插件都能把平台的其他能力关停。
+		if !c.HasCapability("plugin.admin") {
+			return fail(CodeForbidden, "插件没有声明 plugin.admin 能力，不能改其它插件的启停")
+		}
+		if err := pa.SetEnabled(p.ID, p.Enabled); err != nil {
+			return mapErr(err)
+		}
+		return ok(struct{}{})
+	}
+}
+
+func pluginRemove(pa PluginAdmin) Handler {
+	return func(c Call) Reply {
+		var p struct {
+			ID string `json:"id"`
+		}
+		if err := decode(c.Params, &p); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		if !c.HasCapability("plugin.admin") {
+			return fail(CodeForbidden, "插件没有声明 plugin.admin 能力，不能移除其它插件")
+		}
+		if err := pa.Remove(p.ID); err != nil {
+			return mapErr(err)
+		}
+		return ok(struct{}{})
+	}
+}
+
+// mapErr 把实现方的哨兵错误翻成协议码，其余原样当内部错误。
+func mapErr(err error) Reply {
+	switch {
+	case errors.Is(err, ErrProtected):
+		return fail(CodeProtected, err.Error())
+	case errors.Is(err, ErrForbidden):
+		return fail(CodeForbidden, err.Error())
+	default:
+		return fail(CodeInternal, err.Error())
+	}
+}
+
+func decode(raw json.RawMessage, out any) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("params 不是合法 JSON: %w", err)
+	}
+	return nil
+}
+
+func normalizeLevel(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "debug", "warn", "error", "info":
+		return strings.ToLower(strings.TrimSpace(v))
+	}
+	return "info"
+}
+
+// maskValue 按字段名给日志字段打码：凭据类的值只留末四位。
+func maskValue(c Call, key string, v any) any {
+	for _, f := range c.Fields {
+		if strings.EqualFold(f.Key, key) && f.Credential && c.Mask != nil {
+			return c.Mask(fmt.Sprint(v))
+		}
+	}
+	return v
+}

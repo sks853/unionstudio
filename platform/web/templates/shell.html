@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-name">{{.Product}}</span>
+      <span class="brand-ver" id="brand-version">{{.Version}}</span>
+    </div>
+    <nav class="nav" id="nav" aria-label="navigation">
+      {{range .Nav}}<a href="{{.Href}}" data-page="{{.ID}}"{{if .Active}} class="on"{{end}}><span data-i18n="nav.{{.ID}}">{{.Label}}</span></a>{{end}}
+    </nav>
+  </header>
+
+  <!-- 外部改动配置被拒时，后端在 status.warning 里给出原文；条放在页面最顶部，避免被页面内容盖住 -->
+  <div class="warning-banner" id="warning-banner" role="alert" hidden></div>
+
+  <main class="main" id="main">
+    {{.Content}}
+  </main>
+
+  <script>
+    window.__i18n = {{.I18nJSON}};
+    window.__lang = "{{.Lang}}";
+    window.__product = "{{.Product}}";
+  </script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

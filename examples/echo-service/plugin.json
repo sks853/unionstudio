@@ -1,0 +1,19 @@
+{
+  "id": "echo-service",
+  "name": "回声服务",
+  "version": "1.0.0",
+  "description": "常驻插件示例：平台分配端口、平台反代到 /plugin/echo-service/。",
+  "kind": "service",
+  "entry": "echo-service.exe",
+  "ui": { "mode": "custom" },
+  "capabilities": ["echo", "stats"],
+  "service": {
+    "ports": [
+      { "name": "http", "label": "HTTP 端口", "default": 0 }
+    ],
+    "mounts": [
+      { "path": "/plugin/echo-service", "port": "http" }
+    ],
+    "heartbeat_sec": 15
+  }
+}
