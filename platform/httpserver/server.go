@@ -356,17 +356,16 @@ func (s *Server) landingNav(lang string) []web.NavItem {
 	if !ok || s.pluginHTTPPort(id) == 0 {
 		return nil
 	}
-	label := ""
-	if mf, ok := s.pm.Manifest(id); ok && mf != nil {
-		label = strings.TrimSpace(mf.Name)
-	}
-	key := ""
-	if label == "" {
-		label = s.renderer.T(lang, "nav.gateway")
-		if label == "nav.gateway" {
+	// 侧栏标签优先用字典：插件清单里的 name 只有作者写的那一种语言，
+	// 换语言后它不会跟着变，混在中文串里很扎眼。清单名只在没这条字典时兜底。
+	label, key := s.renderer.T(lang, "nav.gateway"), "nav.gateway"
+	if label == "nav.gateway" {
+		label, key = "", ""
+		if mf, ok := s.pm.Manifest(id); ok && mf != nil {
+			label = strings.TrimSpace(mf.Name)
+		}
+		if label == "" {
 			label = id
-		} else {
-			key = "nav.gateway"
 		}
 	}
 	return []web.NavItem{{
