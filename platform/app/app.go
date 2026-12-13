@@ -223,6 +223,8 @@ func New(opts Options) (*App, error) {
 	pm := plugin.New(filepath.Join(sharedRoot, "plugins"), st, hosts)
 	pm.SetGuard(guard, opts.Protected)
 	pm.SetPaths(dir, sharedRoot)
+	// 产品名传给插件：插件页面标题与自报名称读它，避免插件里再写死一个名字。
+	pm.SetProduct(name)
 	admin.m = pm
 
 	renderer, err := web.New(opts.Pages)

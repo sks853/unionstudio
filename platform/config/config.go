@@ -352,7 +352,14 @@ type Store struct {
 }
 
 // Load 读取配置；文件不存在时写入一份默认配置。
+//
+// 路径先转绝对：插件池、下载、日志、插件运行态都从配置文件所在目录派生，
+// 而插件进程的工作目录是它自己的安装目录。路径一旦是相对的，同一个
+// data/<id> 在内核里和在插件里会指向两个不同的地方。
 func Load(path string) (*Store, error) {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	s := &Store{path: path, cfg: Default(), lastValid: Default()}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {

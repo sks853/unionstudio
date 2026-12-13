@@ -29,6 +29,9 @@ const (
 	EnvConfigFile = "US_CONFIG_FILE"
 	// EnvPluginsDir 是全局插件池，只读。
 	EnvPluginsDir = "US_PLUGINS_DIR"
+	// EnvProduct 是产品身份（配置里的 product.name）。插件页面上的标题
+	// 用它，而不是把自己的名字写死。
+	EnvProduct = "US_PRODUCT_NAME"
 )
 
 // dirs 是一个插件拿到的落点，全部为绝对路径。
@@ -78,6 +81,9 @@ func (d dirs) create() error {
 // pathEnv 返回注入给插件进程的环境变量，并确保目录已存在。
 func (m *Manager) pathEnv(id string) ([]string, error) {
 	d := m.dirsFor(id)
+	m.mu.RLock()
+	product := m.product
+	m.mu.RUnlock()
 	env := []string{
 		EnvTmpDir + "=" + d.Tmp,
 		EnvDataDir + "=" + d.Data,
@@ -85,6 +91,7 @@ func (m *Manager) pathEnv(id string) ([]string, error) {
 		EnvSharedDir + "=" + d.Shared,
 		EnvConfigFile + "=" + d.ConfigFile,
 		EnvPluginsDir + "=" + d.Plugins,
+		EnvProduct + "=" + product,
 	}
 	return env, d.create()
 }

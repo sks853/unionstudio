@@ -334,6 +334,12 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 // 相对路径与资源，不必为「被谁套着」改写。
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if l := strings.TrimSpace(s.info.Landing); l != "" && l != "/" {
+		// 首页通常指向某个插件。插件没在运行时跳过去只会得到 502，
+		// 用户既看不懂也回不来，所以此时退回内置面板。
+		if id, ok := landingPlugin(l); ok && s.pluginHTTPPort(id) == 0 {
+			s.handlePage(w, r)
+			return
+		}
 		if !strings.HasSuffix(l, "/") {
 			l += "/"
 		}
@@ -341,6 +347,19 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.handlePage(w, r)
+}
+
+// landingPlugin 从 "/plugin/<id>/..." 里取出插件 id。
+func landingPlugin(p string) (string, bool) {
+	rest, ok := strings.CutPrefix(p, "/plugin/")
+	if !ok {
+		return "", false
+	}
+	if i := strings.Index(rest, "/"); i >= 0 {
+		rest = rest[:i]
+	}
+	rest = strings.TrimSpace(rest)
+	return rest, rest != ""
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {

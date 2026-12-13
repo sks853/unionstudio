@@ -181,6 +181,9 @@ type Manager struct {
 	// 插件看到的 tmp/data/shared 三个目录都由这两个值派生，见 paths.go。
 	instance string
 	shared   string
+	// product 是产品身份（例如 UnionStudioNode）。插件的页面与自报名称
+	// 用它，避免把自己的名字写死在源码里和内核显示的两个名字。
+	product string
 
 	// guard 是签名固化清单；compiled 是产品编译进二进制、不受清单影响的 id。
 	// 两者取并集才是「受保护」的完整集合——清单可以被删，二进制的声明不能。
@@ -248,6 +251,14 @@ func (m *Manager) Root() string { return m.root }
 // SetPaths 设置实例根与共享根，两者都是绝对路径。
 // instance 为空时按插件目录的上级推断（root 一般是 <实例根>/plugins）。
 // shared 会在配置热加载后重新设置，因此这里不做任何目录创建动作。
+// SetProduct 记录产品身份，注入给插件进程（US_PRODUCT_NAME）。
+// 插件页面、插件自报名称都读它，产品改名时不用改插件源码。
+func (m *Manager) SetProduct(name string) {
+	m.mu.Lock()
+	m.product = strings.TrimSpace(name)
+	m.mu.Unlock()
+}
+
 func (m *Manager) SetPaths(instance, shared string) {
 	if strings.TrimSpace(instance) == "" {
 		instance = filepath.Dir(m.root)
