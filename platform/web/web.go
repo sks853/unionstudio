@@ -79,6 +79,11 @@ type NavItem struct {
 	Icon    string
 	Active  bool
 	I18nKey string
+	// PluginID 标记这一项指向某个插件。前端按状态实时开关它：
+	// 插件停了入口立刻变灰，起来了立刻可用，不用等下一次整页刷新。
+	PluginID string
+	// Disabled 是服务端渲染时的初始状态（插件此刻没在跑）。
+	Disabled bool
 }
 
 // View 是壳子拿到的数据。

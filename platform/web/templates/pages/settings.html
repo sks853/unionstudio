@@ -69,7 +69,7 @@
 {{define "set.select"}}
 <div>
   <label data-i18n="{{.LabelKey}}"></label>
-  <select data-kind="select" data-sec="{{.Section}}" data-key="{{.Key}}">
+  <select data-kind="select" data-sec="{{.Section}}" data-key="{{.Key}}"{{if .DependsOn}} data-depends="{{.DependsOn}}"{{end}}>
     {{range .Options}}
     <option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}} data-i18n="{{.LabelKey}}"></option>
     {{end}}
@@ -82,6 +82,7 @@
   <label data-i18n="{{.LabelKey}}"></label>
   <input {{if eq .Kind "number"}}type="number"{{else}}type="text"{{end}}
     data-kind="{{.Kind}}" data-sec="{{.Section}}" data-key="{{.Key}}" value="{{.Value}}"
+    {{if .DependsOn}}data-depends="{{.DependsOn}}"{{end}}
     {{if .Min}}min="{{.Min}}"{{end}}{{if .Max}}max="{{.Max}}"{{end}}{{if .Step}}step="{{.Step}}"{{end}}
     {{if .HintKey}}data-i18n-title="{{.HintKey}}" title="{{.HintKey}}"{{end}}>
 </div>
@@ -93,6 +94,7 @@
   <input type="password" autocomplete="new-password"
     data-kind="password" data-sec="{{.Section}}" data-key="{{.Key}}"
     data-has-value="{{if .HasValue}}true{{else}}false{{end}}" data-min="6"
+    {{if .DependsOn}}data-depends="{{.DependsOn}}"{{end}}
     {{if .HasValue}}data-i18n-ph="{{.HintKey}}" placeholder="{{.HintKey}}"{{end}}>
 </div>
 {{end}}
@@ -102,7 +104,8 @@
   <label data-i18n="{{.LabelKey}}"></label>
   <div class="btnrow" style="justify-content:space-between;gap:10px">
     <input type="text" class="mono" style="flex:1;min-width:0;word-break:break-all"
-      data-kind="path" data-sec="{{.Section}}" data-key="{{.Key}}" value="{{.Value}}">
+      data-kind="path" data-sec="{{.Section}}" data-key="{{.Key}}" value="{{.Value}}"
+      {{if .DependsOn}}data-depends="{{.DependsOn}}"{{end}}>
     <button type="button" class="mini ghost" data-browse="1" data-i18n="settings.browse"></button>
   </div>
   <div class="hint" data-i18n="settings.path_scope"></div>

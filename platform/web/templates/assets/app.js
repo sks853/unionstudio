@@ -918,14 +918,16 @@
 
     function serviceStateLabel(svc) {
       if (!svc) return '';
-      if (svc.healthy === false) return t('plugins.state_unhealthy');
+      // 先看状态：插件是我们自己停的，healthy=false 只是「进程不在」的副产物，
+      // 报「未响应」会让人以为它崩了。
       switch (svc.state) {
-        case 'running': return t('plugins.state_running');
+        case 'running': return svc.healthy === false ? t('plugins.state_unhealthy') : t('plugins.state_running');
         case 'stopped': return t('plugins.state_stopped');
         case 'starting': return t('plugins.state_starting');
         case 'failed': return t('plugins.state_failed');
-        default: return svc.state || '';
       }
+      if (svc.healthy === false) return t('plugins.state_unhealthy');
+      return svc.state || '';
     }
 
     function actionBtn(text, act, id, opts) {
@@ -952,7 +954,9 @@
       var stateText, bad;
       if (p.kind === 'service') {
         stateText = serviceStateLabel(p.service);
-        bad = !!(p.service && (p.service.healthy === false || p.service.state === 'failed')) || !!p.error;
+        // 只有「跑着但探活不过」和「启动失败」算异常；手动停掉不是毛病。
+        var sv = p.service || {};
+        bad = !!p.error || sv.state === 'failed' || (sv.state === 'running' && sv.healthy === false);
       } else {
         var st = statusOf(p);
         stateText = st.main;
@@ -1745,6 +1749,38 @@
     }
   }
 
+  // ---------- 字段联动：开关关掉时，依赖它的参数置灰 ----------
+
+  // 开关关着却能改参数，改完又不生效，用户只会以为改成功了。
+  // 依赖关系来自 schema（Field.DependsOn），这里只负责把状态刷到界面上。
+  function applyDepends(root) {
+    var scope = root || document;
+    var fields = scope.querySelectorAll('[data-depends]');
+    for (var i = 0; i < fields.length; i++) {
+      var f = fields[i];
+      var key = f.getAttribute('data-depends');
+      var sw = scope.querySelector('input[data-kind="switch"][data-key="' + key + '"]');
+      if (!sw) continue;
+      var off = !sw.checked;
+      f.disabled = off;
+      // 路径字段的「浏览…」按钮也得跟着灰，否则还能弹选择器。
+      var row = f.parentNode;
+      if (row) {
+        var browse = row.querySelector('[data-browse]');
+        if (browse) browse.disabled = off;
+      }
+      if (off) f.setAttribute('data-dep-off', '1'); else f.removeAttribute('data-dep-off');
+    }
+  }
+
+  function initDepends() {
+    applyDepends(document);
+    var switches = document.querySelectorAll('input[data-kind="switch"]');
+    for (var i = 0; i < switches.length; i++) {
+      switches[i].addEventListener('change', function () { applyDepends(document); });
+    }
+  }
+
   // ---------- 启动 ----------
 
   // 顶部四个 chip 由全站状态统一填，任何页面都在。
@@ -1766,6 +1802,17 @@
     toggleChip('chip-downloads', !!st.downloads);
     setText('chip-plugins', (p.enabled || 0) + '/' + (p.total || 0));
     setText('chip-downloads', d.running || 0);
+    // 插件入口跟着插件启停走：停掉就立刻置灰，起来就立刻可用。
+    // 侧栏是服务端渲染的，不在这里纠正，用户得刷新整页才看得到变化。
+    var landing = st.landing || {};
+    var plugNav = document.querySelectorAll('#nav [data-plug]');
+    for (var k = 0; k < plugNav.length; k++) {
+      var navId = plugNav[k].getAttribute('data-plug');
+      var navReady = landing.plugin === navId && landing.ready;
+      plugNav[k].classList.toggle('nav-off', !navReady);
+      if (navReady) plugNav[k].removeAttribute('aria-disabled');
+      else plugNav[k].setAttribute('aria-disabled', 'true');
+    }
     var conn = document.getElementById('conn');
     if (conn) {
       conn.className = 'pill ok';
@@ -1775,6 +1822,7 @@
 
   bootPage(function () {
     applyI18n(document);
+    initDepends();
     initPreferences();
     initDownloadCenter();
     initNotificationCenter();

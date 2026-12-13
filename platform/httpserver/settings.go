@@ -63,9 +63,9 @@ func (s *Server) authSection() web.Section {
 		Column:   0,
 		Fields: []web.Field{
 			{Key: "enabled", LabelKey: "settings.auth.enabled", Kind: web.KindSwitch, Checked: a.Enabled},
-			{Key: "user", LabelKey: "settings.auth.user", Kind: web.KindText, Value: a.User},
-			{Key: "password", LabelKey: "settings.auth.pass", Kind: web.KindPassword, HasValue: a.HasPass, HintKey: "settings.auth.pass_set"},
-			{Key: "session_ttl_min", LabelKey: "settings.auth.ttl", Kind: web.KindNumber, Value: fmt.Sprint(ttl), Min: 1, Step: 1},
+			{Key: "user", LabelKey: "settings.auth.user", Kind: web.KindText, Value: a.User, DependsOn: "enabled"},
+			{Key: "password", LabelKey: "settings.auth.pass", Kind: web.KindPassword, HasValue: a.HasPass, HintKey: "settings.auth.pass_set", DependsOn: "enabled"},
+			{Key: "session_ttl_min", LabelKey: "settings.auth.ttl", Kind: web.KindNumber, Value: fmt.Sprint(ttl), Min: 1, Step: 1, DependsOn: "enabled"},
 		},
 	}
 }
@@ -78,15 +78,15 @@ func (s *Server) logSection() web.Section {
 		Column:   1,
 		Fields: []web.Field{
 			{Key: "enabled", LabelKey: "settings.log.enabled", Kind: web.KindSwitch, Checked: cfg.Log.Enabled},
-			{Key: "dir", LabelKey: "settings.log.dir", Kind: web.KindPath, Value: s.absPath(cfg.Log.Dir)},
-			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), Options: []web.Option{
+			{Key: "dir", LabelKey: "settings.log.dir", Kind: web.KindPath, Value: s.absPath(cfg.Log.Dir), DependsOn: "enabled"},
+			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), DependsOn: "enabled", Options: []web.Option{
 				{Value: "debug", LabelKey: "settings.log.level_debug"},
 				{Value: "info", LabelKey: "settings.log.level_info"},
 				{Value: "warn", LabelKey: "settings.log.level_warn"},
 				{Value: "error", LabelKey: "settings.log.level_error"},
 			}},
-			{Key: "max_size_mb", LabelKey: "settings.log.max_size_mb", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.MaxSizeMB), Min: 0, Step: 1, HintKey: "settings.log.size_hint"},
-			{Key: "keep_days", LabelKey: "settings.log.keep_days", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.KeepDays), Min: 0, Step: 1, HintKey: "settings.log.days_hint"},
+			{Key: "max_size_mb", LabelKey: "settings.log.max_size_mb", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.MaxSizeMB), Min: 0, Step: 1, HintKey: "settings.log.size_hint", DependsOn: "enabled"},
+			{Key: "keep_days", LabelKey: "settings.log.keep_days", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.KeepDays), Min: 0, Step: 1, HintKey: "settings.log.days_hint", DependsOn: "enabled"},
 		},
 		Actions: []web.Field{
 			{LabelKey: "logs.open", URL: "/p/logs", Method: http.MethodGet, Style: "ghost", Navigate: true},

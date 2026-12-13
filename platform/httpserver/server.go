@@ -350,12 +350,14 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 }
 
 // landingNav 在首页指向插件时，给侧栏补一个回得去的入口。
-// 插件没在跑就不加：点过去只会得到 502。
+// 插件此刻没在跑也照样输出，只是先置灰：前端拿到状态后自己开关，
+// 否则用户刚把插件启动起来，还得刷新整页才看得见入口。
 func (s *Server) landingNav(lang string) []web.NavItem {
 	id, ok := landingPlugin(strings.TrimSpace(s.info.Landing))
-	if !ok || s.pluginHTTPPort(id) == 0 {
+	if !ok {
 		return nil
 	}
+	ready := s.pluginHTTPPort(id) != 0
 	// 侧栏标签优先用字典：插件清单里的 name 只有作者写的那一种语言，
 	// 换语言后它不会跟着变，混在中文串里很扎眼。清单名只在没这条字典时兜底。
 	label, key := s.renderer.T(lang, "nav.gateway"), "nav.gateway"
@@ -371,6 +373,7 @@ func (s *Server) landingNav(lang string) []web.NavItem {
 	return []web.NavItem{{
 		ID: web.PageGateway, Href: "/plugin/" + id + "/",
 		Label: label, Icon: "⇄", I18nKey: key,
+		PluginID: id, Disabled: !ready,
 	}}
 }
 
@@ -446,8 +449,10 @@ type Status struct {
 	AdminListen string        `json:"admin_listen"`
 	Modules     []string      `json:"modules"`
 	Plugins     PluginSummary `json:"plugins"`
-	Downloads   DownSummary   `json:"downloads"`
-	Protected   ProtSummary   `json:"protected"`
+	// Landing 说明首页指向的插件现在能不能去：侧栏那一项据此开关。
+	Landing   LandingState  `json:"landing"`
+	Downloads DownSummary   `json:"downloads"`
+	Protected ProtSummary   `json:"protected"`
 	// Notifications 只带未读与级别计数：顶栏角标靠它，列表另外拉。
 	Notifications notify.Summary `json:"notifications"`
 	Warning       string         `json:"warning"`
@@ -460,6 +465,12 @@ type PluginSummary struct {
 	Protected int    `json:"protected"`
 	Failed    int    `json:"failed"`
 	Root      string `json:"root"`
+}
+
+// LandingState 是首页指向插件的可用性：Plugin 为空表示首页不是插件。
+type LandingState struct {
+	Plugin string `json:"plugin"`
+	Ready  bool   `json:"ready"`
 }
 
 // DownSummary 是下载计数。
@@ -527,6 +538,11 @@ func (s *Server) status() Status {
 				st.Plugins.Failed++
 			}
 		}
+	}
+	// 首页指向插件时给出它的可用性：侧栏那一项要能跟着插件启停即时开关。
+	if id, ok := landingPlugin(strings.TrimSpace(s.info.Landing)); ok {
+		st.Landing.Plugin = id
+		st.Landing.Ready = s.pluginHTTPPort(id) != 0
 	}
 	if s.dl != nil {
 		st.Downloads.Root = s.dl.Root()

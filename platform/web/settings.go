@@ -52,6 +52,9 @@ type Field struct {
 	HasValue bool
 	// HintKey 是附加提示：密码框的 placeholder、数字框的「0 = 不截断」之类。
 	HintKey string
+	// DependsOn 指向同一页里的开关字段 Key：那个开关关掉时，本字段在界面上
+	// 置灰不可编辑。开关关着还能改参数，改完也不生效，只会让人以为改了。
+	DependsOn string
 
 	// 动作字段
 	URL        string // 目标接口或页面地址

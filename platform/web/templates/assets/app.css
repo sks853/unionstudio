@@ -82,6 +82,8 @@ body::before {
   background: linear-gradient(90deg, rgba(76, 141, 255, .18), rgba(76, 141, 255, .04));
   border-color: rgba(76, 141, 255, .30); color: var(--accent2); font-weight: 550;
 }
+/* 指向插件的入口，在插件停着时置灰且不可点：点过去只有 502。 */
+.side nav a.nav-off { opacity: .42; pointer-events: none; }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .side-meta { font-size: 11px; color: var(--dim2); font-family: var(--mono); padding: 0 2px; word-break: break-all; }
 
@@ -253,6 +255,10 @@ button.danger:hover { border-color: rgba(255, 107, 107, .55); color: var(--err);
 button.godanger { border-color: rgba(255, 107, 107, .5); color: var(--err); background: rgba(255, 107, 107, .10); }
 button.godanger:hover:not(:disabled) { background: rgba(255, 107, 107, .18); color: var(--txt); }
 button:disabled { border-color: var(--line); color: var(--dim2); background: var(--panel2); cursor: not-allowed; opacity: .75; }
+/* 依赖的开关关掉时字段置灰：不可编辑，也不该看着像能改。 */
+input:disabled, select:disabled, textarea:disabled {
+  opacity: .5; cursor: not-allowed; background: var(--panel2); color: var(--dim2);
+}
 .mini { padding: 3px 8px; font-size: 11px; border-radius: 6px; }
 .btnrow { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
 
