@@ -27,6 +27,7 @@ var builtin embed.FS
 // 固化保护也不是页面：保护是平台自身的承诺，不需要占用产品界面。
 const (
 	PageOverview = "overview"
+	PageLogs     = "logs"
 	PagePlugins  = "plugins"
 	PageSettings = "settings"
 )
@@ -56,6 +57,9 @@ type Page struct {
 func Builtins() []Page {
 	return []Page{
 		{ID: PageOverview, LabelKey: "nav.overview", Order: 10, Template: "overview.html"},
+		// 日志单独占一页：它是最常被打开来"看发生了什么"的地方，
+		// 埋在设置页下半屏等于没有。
+		{ID: PageLogs, LabelKey: "nav.logs", Order: 40, Template: "logs.html"},
 		{ID: PageSettings, LabelKey: "nav.settings", Order: 60, Template: "settings.html"},
 		{ID: PagePlugins, LabelKey: "nav.plugins", Order: 90, Template: "plugins.html"},
 	}
@@ -460,6 +464,8 @@ func pageIcon(id string) string {
 	switch id {
 	case PageOverview:
 		return "▦"
+	case PageLogs:
+		return "☰"
 	case PagePlugins:
 		return "▤"
 	case PageSettings:

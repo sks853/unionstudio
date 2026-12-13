@@ -113,32 +113,10 @@
             <input id="st-log-days" type="number" min="0" step="1">
           </div>
         </div>
-        <div><button class="primary" id="st-save-log" data-i18n="common.save"></button></div>
-      </div>
-    </section>
-
-    <section>
-      <h2><span class="title" data-i18n="settings.log_viewer"></span><span class="spacer mono" id="lg-meta"></span></h2>
-      <div class="formv">
-        <div class="btnrow" style="flex-wrap:wrap;gap:8px">
-          <select id="lg-level">
-            <option value="debug" data-i18n="settings.log.level_debug"></option>
-            <option value="info" data-i18n="settings.log.level_info"></option>
-            <option value="warn" data-i18n="settings.log.level_warn"></option>
-            <option value="error" data-i18n="settings.log.level_error"></option>
-          </select>
-          <select id="lg-file"></select>
-          <select id="lg-limit">
-            <option value="100">100</option>
-            <option value="200" selected>200</option>
-            <option value="500">500</option>
-          </select>
-          <button class="mini ghost" id="lg-refresh" data-i18n="settings.log.refresh"></button>
-          <button class="mini ghost" id="lg-clear" data-i18n="settings.log.clear"></button>
-          <label class="sw"><input type="checkbox" id="lg-auto"><span class="track"><i></i></span><span class="swtxt" data-i18n="settings.log.auto"></span></label>
+        <div class="btnrow" style="justify-content:flex-start">
+          <button class="primary" id="st-save-log" data-i18n="common.save"></button>
+          <button class="ghost" id="st-open-logs" data-i18n="logs.open"></button>
         </div>
-        <div class="hint" data-i18n="settings.log_viewer_hint"></div>
-        <div id="lg-list" class="loglist"></div>
       </div>
     </section>
 

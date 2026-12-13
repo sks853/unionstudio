@@ -60,6 +60,11 @@
           <span{{if .SubtitleKey}} data-i18n="{{.SubtitleKey}}"{{end}}>{{.Subtitle}}</span>
         </div>
         <div class="hright">
+          <button type="button" class="bell" id="nt-open" aria-haspopup="dialog" aria-controls="nt-pop"
+            aria-expanded="false" data-i18n-title="notify.title" data-i18n-aria="notify.title">
+            <span aria-hidden="true">🔔</span>
+            <span class="bell-badge" id="nt-badge" hidden>0</span>
+          </button>
           <div class="chips">
             <span class="chip"><span data-i18n="chip.version"></span> <b id="chip-version">v{{.Version}}</b></span>
             <span class="chip"><span data-i18n="chip.uptime"></span> <b id="chip-uptime">-</b></span>
@@ -108,6 +113,20 @@
     </div>
     <div class="field-error" id="dl-error" hidden></div>
   </div>{{end}}
+
+  <!-- 通知中心：全站唯一入口，任何页面都能看到未读数并翻历史。 -->
+  <div class="nt-pop" id="nt-pop" hidden role="dialog" aria-label="notifications">
+    <div class="nt-head">
+      <h3 data-i18n="notify.title"></h3>
+      <span class="nt-count" id="nt-count"></span>
+      <div class="spacer"></div>
+      <button type="button" class="mini ghost" id="nt-read-all" data-i18n="notify.read_all"></button>
+      <button type="button" class="mini ghost" id="nt-clear" data-i18n="notify.clear"></button>
+      <button type="button" class="mini ghost" id="nt-close" aria-label="close">✕</button>
+    </div>
+    <div class="nt-list" id="nt-list"></div>
+    <div class="field-error" id="nt-error" hidden></div>
+  </div>
 
   <script>
     window.__i18n = {{.I18nJSON}};

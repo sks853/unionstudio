@@ -28,6 +28,7 @@ import (
 	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
 	"unionstudio/platform/logx"
+	"unionstudio/platform/notify"
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/relaunch"
 	"unionstudio/platform/session"
@@ -77,6 +78,7 @@ type App struct {
 	lock     *instancelock.Lock
 	logger   *logx.Logger
 	logs     *logx.Manager
+	notes    *notify.Manager
 	guard    *auth.Set
 	dl       *download.Queue
 	hosts    *host.Dispatcher
@@ -158,6 +160,14 @@ func New(opts Options) (*App, error) {
 	log.SetFlags(0)
 	log.SetPrefix("")
 
+	// 通知中心与日志共用实例根，但各自落盘：日志会按天滚动、可以被清空，
+	// 通知带着已读状态，不该被日志的滚动与清理带走。
+	notes, nerr := notify.Open(dir, notify.DefaultLimit)
+	if nerr != nil {
+		// 通知文件坏了只是丢掉历史，平台照常启动，并把原因记进日志。
+		logger.Warn("notify", "通知记录不可用，本次以空列表启动", "err", nerr)
+	}
+
 	guard, err := auth.Load(filepath.Join(dir, "protect.json"))
 	if err != nil {
 		// 清单坏了要能看见，但不能因此起不来：平台仍然可用，只是少了签名保护。
@@ -180,6 +190,19 @@ func New(opts Options) (*App, error) {
 
 	dlRoot := absPath(dir, cfg.Download.Dir)
 	queue := download.NewQueue(dlRoot, cfg.Download.Parallel)
+	// 下载失败是用户主动发起、又需要人接手的事：记成通知，而不是只留在浮层里。
+	queue.OnChange(func(j download.Job) {
+		if j.State != download.StateFailed {
+			return
+		}
+		notes.Publish(notify.In{
+			Level:  notify.LevelWarn,
+			Source: "download",
+			Title:  "下载失败",
+			Body:   j.Err,
+			Fields: map[string]string{"dest": j.Dest, "id": j.ID},
+		})
+	})
 
 	hosts := host.New()
 	admin := &pluginAdmin{}
@@ -244,17 +267,18 @@ func New(opts Options) (*App, error) {
 	}
 
 	srv := httpserver.New(httpserver.Deps{
-		Store:     st,
-		Plugins:   pm,
-		Downloads: queue,
-		Updates:   upd,
-		Guard:     guard,
-		Compiled:  opts.Protected,
-		Renderer:  renderer,
-		Licenses:  lics,
-		Sessions:  sess,
-		Logs:      logs,
-		Modules:   opts.Modules,
+		Store:         st,
+		Plugins:       pm,
+		Downloads:     queue,
+		Updates:       upd,
+		Guard:         guard,
+		Compiled:      opts.Protected,
+		Renderer:      renderer,
+		Licenses:      lics,
+		Sessions:      sess,
+		Logs:          logs,
+		Notifications: notes,
+		Modules:       opts.Modules,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
 		},
@@ -283,7 +307,7 @@ func New(opts Options) (*App, error) {
 	}
 
 	return &App{
-		opts: opts, cfg: st, lock: lock, logger: logger, logs: logs, guard: guard,
+		opts: opts, cfg: st, lock: lock, logger: logger, logs: logs, notes: notes, guard: guard,
 		dl: queue, hosts: hosts, pm: pm, upd: upd, renderer: renderer, srv: srv,
 	}, nil
 }
@@ -308,6 +332,12 @@ func (a *App) Run() error {
 			a.logger.Error("update", "启动恢复检查失败", "err", err)
 		} else if rec.RolledBack {
 			a.logger.Warn("update", "已回滚", "old_version", rec.OldVersion, "reason", rec.Reason)
+			a.post(notify.In{
+				Level:  notify.LevelError,
+				Source: "update",
+				Title:  "更新失败，已回滚到 " + rec.OldVersion,
+				Body:   rec.Reason,
+			})
 			if rec.Restart {
 				// 回滚只换了磁盘上的文件，内存里跑的还是失败的那个版本：
 				// 放锁、拉起恢复后的可执行文件、退出，让用户看到的是旧版本。
@@ -326,6 +356,13 @@ func (a *App) Run() error {
 	a.cfg.OnChange(func(c *config.Config, cause error) {
 		if cause != nil {
 			a.logger.Warn("config", "外部改动被拒", "err", cause)
+			a.post(notify.In{
+				Level:  notify.LevelWarn,
+				Source: "config",
+				Title:  "配置文件改动被拒绝",
+				Body:   cause.Error(),
+				Link:   "/p/settings",
+			})
 		}
 		if c == nil {
 			return
@@ -400,8 +437,33 @@ func (a *App) Run() error {
 		defer cancel()
 		if err := a.pm.Reload(pctx); err != nil {
 			a.logger.Error("plugin", "扫描失败", "root", a.pm.Root(), "err", err)
+			a.post(notify.In{
+				Level:  notify.LevelError,
+				Source: "plugin",
+				Title:  "插件扫描失败",
+				Body:   err.Error(),
+				Link:   "/p/plugins",
+			})
 		} else {
 			a.logger.Info("plugin", "已扫描", "root", a.pm.Root())
+			// 扫描成功也可能有插件装不上：把数量汇总成一条通知，别让人逐个翻卡片。
+			failed := 0
+			for _, it := range a.pm.List() {
+				if it.Error != "" || (it.Enabled && !it.Loaded) {
+					failed++
+				}
+			}
+			if failed > 0 {
+				a.logger.Warn("plugin", "有插件未能加载", "count", failed)
+				a.post(notify.In{
+					Level:  notify.LevelWarn,
+					Source: "plugin",
+					Title:  fmt.Sprintf("%d 个插件未能加载", failed),
+					Body:   "打开插件页查看每个插件的错误详情",
+					Link:   "/p/plugins",
+					Fields: map[string]string{"count": fmt.Sprint(failed)},
+				})
+			}
 		}
 		// 常驻插件在扫描之后统一拉起：它们的端口、反代都依赖清单里的 service 段。
 		a.pm.StartServices(pctx)
@@ -415,6 +477,14 @@ func (a *App) Run() error {
 		a.logger.Warn("app", "控制台监听在非本机回环地址，管理接口没有鉴权，只应在可信网络里部署",
 			"addr", a.admin.Addr())
 	}
+	// 启动事件记一条通知：通知列表因此有时间线起点，也能看出这是第几次重启后的会话。
+	a.post(notify.In{
+		Level:  notify.LevelInfo,
+		Source: "app",
+		Title:  "平台已启动",
+		Body:   fmt.Sprintf("v%s · %s", a.opts.Version, a.admin.Addr()),
+		Fields: map[string]string{"version": a.opts.Version, "addr": a.admin.Addr()},
+	})
 
 	<-ctx.Done()
 	// 先停常驻插件：它们持有端口与子进程，平台退出后不能留孤儿。
@@ -481,6 +551,13 @@ func (a *App) autoCheckUpdate(ctx context.Context) {
 		}
 		if st.Available {
 			a.logger.Info("update", "发现新版本，可在「关于」页下载", "latest", st.Latest, "current", st.Current)
+			a.post(notify.In{
+				Level:  notify.LevelSuccess,
+				Source: "update",
+				Title:  "发现新版本 " + st.Latest,
+				Body:   "当前版本 " + st.Current + "，可在设置页检查更新",
+				Link:   "/p/settings",
+			})
 		}
 	}
 }
@@ -578,6 +655,15 @@ func (p *pluginAdmin) Remove(id string) error {
 		return err
 	}
 	return p.m.Uninstall(id)
+}
+
+// post 投递一条通知。管理器缺失（文件坏了或没装配）时静默丢弃：
+// 通知是附属能力，任何调用点都不该因为它失败而改变主流程。
+func (a *App) post(in notify.In) {
+	if a.notes == nil {
+		return
+	}
+	a.notes.Publish(in)
 }
 
 // release 放掉实例锁。可重复调用：restart 与正常退出都可能走到这里。

@@ -2,10 +2,12 @@
   "zh": {
     "app.tagline": "平台骨架",
     "nav.overview": "面板",
+    "nav.logs": "日志",
     "nav.plugins": "插件",
     "nav.settings": "设置",
 
     "page.overview.sub": "插件与下载的总体状态",
+    "page.logs.sub": "运行记录、级别与文件回看",
     "page.plugins.sub": "安装、启停与挂载入口",
     "page.settings.sub": "平台、外观与运行参数",
 
@@ -160,15 +162,35 @@
     "settings.stop_confirm": "确认停止平台进程？",
     "settings.modal_console": "修改控制台地址",
     "settings.modal_dir": "修改目录",
-    "settings.path_scope": "相对路径以实例根为基准，也可以直接填绝对路径。"
+    "settings.path_scope": "相对路径以实例根为基准，也可以直接填绝对路径。",
+
+    "logs.viewer": "运行日志",
+    "logs.open": "查看日志",
+    "logs.open_settings": "打开设置",
+    "logs.config": "日志参数",
+    "logs.config_hint": "开关、级别、目录与保留策略在设置页修改；本页只负责看。",
+    "notify.title": "通知",
+    "notify.empty": "暂无通知",
+    "notify.read_all": "全部已读",
+    "notify.clear": "清空",
+    "notify.clear_confirm": "清空全部通知？此操作不可撤销。",
+    "notify.unread": "{n} 条未读",
+    "notify.all_read": "全部已读",
+    "notify.delete": "删除",
+    "notify.just_now": "刚刚",
+    "notify.minutes_ago": "{n} 分钟前",
+    "notify.today": "今天 {time}",
+    "notify.yesterday": "昨天 {time}"
   },
   "en": {
     "app.tagline": "Platform core",
     "nav.overview": "Panel",
+    "nav.logs": "Logs",
     "nav.plugins": "Plugins",
     "nav.settings": "Settings",
 
     "page.overview.sub": "Plugins and downloads at a glance",
+    "page.logs.sub": "Runtime records, levels and file history",
     "page.plugins.sub": "Install, toggle, mounts",
     "page.settings.sub": "Platform, appearance, runtime",
 
@@ -323,15 +345,35 @@
     "settings.stop_confirm": "Stop the platform process?",
     "settings.modal_console": "Edit console address",
     "settings.modal_dir": "Edit directory",
-    "settings.path_scope": "Relative paths resolve against the instance root; absolute paths are used as-is."
+    "settings.path_scope": "Relative paths resolve against the instance root; absolute paths are used as-is.",
+
+    "logs.viewer": "Runtime log",
+    "logs.open": "View logs",
+    "logs.open_settings": "Open settings",
+    "logs.config": "Log settings",
+    "logs.config_hint": "Enable, level, directory and retention are edited in Settings; this page only reads.",
+    "notify.title": "Notifications",
+    "notify.empty": "No notifications",
+    "notify.read_all": "Mark all read",
+    "notify.clear": "Clear",
+    "notify.clear_confirm": "Clear all notifications? This cannot be undone.",
+    "notify.unread": "{n} unread",
+    "notify.all_read": "All read",
+    "notify.delete": "Delete",
+    "notify.just_now": "just now",
+    "notify.minutes_ago": "{n} min ago",
+    "notify.today": "today {time}",
+    "notify.yesterday": "yesterday {time}"
   },
   "ru": {
     "app.tagline": "Ядро платформы",
     "nav.overview": "Панель",
+    "nav.logs": "Журнал",
     "nav.plugins": "Плагины",
     "nav.settings": "Настройки",
 
     "page.overview.sub": "Плагины и загрузки",
+    "page.logs.sub": "Записи работы, уровни и история файлов",
     "page.plugins.sub": "Установка, включение, монтирование",
     "page.settings.sub": "Платформа, оформление, параметры",
 
@@ -486,15 +528,35 @@
     "settings.stop_confirm": "Остановить процесс платформы?",
     "settings.modal_console": "Адрес консоли",
     "settings.modal_dir": "Каталог",
-    "settings.path_scope": "Относительные пути считаются от корня экземпляра; абсолютные берутся как есть."
+    "settings.path_scope": "Относительные пути считаются от корня экземпляра; абсолютные берутся как есть.",
+
+    "logs.viewer": "Журнал работы",
+    "logs.open": "Открыть журнал",
+    "logs.open_settings": "Открыть настройки",
+    "logs.config": "Параметры журнала",
+    "logs.config_hint": "Переключатель, уровень, каталог и хранение настраиваются на странице настроек; эта страница только читает.",
+    "notify.title": "Уведомления",
+    "notify.empty": "Уведомлений нет",
+    "notify.read_all": "Прочитать все",
+    "notify.clear": "Очистить",
+    "notify.clear_confirm": "Очистить все уведомления? Действие необратимо.",
+    "notify.unread": "Непрочитанных: {n}",
+    "notify.all_read": "Все прочитаны",
+    "notify.delete": "Удалить",
+    "notify.just_now": "только что",
+    "notify.minutes_ago": "{n} мин назад",
+    "notify.today": "сегодня {time}",
+    "notify.yesterday": "вчера {time}"
   },
   "fr": {
     "app.tagline": "Cœur de plateforme",
     "nav.overview": "Panneau",
+    "nav.logs": "Journaux",
     "nav.plugins": "Plugins",
     "nav.settings": "Réglages",
 
     "page.overview.sub": "Plugins et téléchargements",
+    "page.logs.sub": "Enregistrements, niveaux et historique des fichiers",
     "page.plugins.sub": "Installer, activer, montages",
     "page.settings.sub": "Plateforme, apparence, paramètres",
 
@@ -649,15 +711,35 @@
     "settings.stop_confirm": "Arrêter le processus de la plateforme ?",
     "settings.modal_console": "Adresse de la console",
     "settings.modal_dir": "Dossier",
-    "settings.path_scope": "Les chemins relatifs partent de la racine de l’instance ; les chemins absolus sont pris tels quels."
+    "settings.path_scope": "Les chemins relatifs partent de la racine de l’instance ; les chemins absolus sont pris tels quels.",
+
+    "logs.viewer": "Journal d'exécution",
+    "logs.open": "Voir les journaux",
+    "logs.open_settings": "Ouvrir les réglages",
+    "logs.config": "Paramètres du journal",
+    "logs.config_hint": "Activation, niveau, dossier et rétention se règlent dans les réglages ; cette page ne fait que lire.",
+    "notify.title": "Notifications",
+    "notify.empty": "Aucune notification",
+    "notify.read_all": "Tout marquer comme lu",
+    "notify.clear": "Vider",
+    "notify.clear_confirm": "Vider toutes les notifications ? Action irréversible.",
+    "notify.unread": "{n} non lues",
+    "notify.all_read": "Tout est lu",
+    "notify.delete": "Supprimer",
+    "notify.just_now": "à l'instant",
+    "notify.minutes_ago": "il y a {n} min",
+    "notify.today": "aujourd'hui {time}",
+    "notify.yesterday": "hier {time}"
   },
   "de": {
     "app.tagline": "Plattformkern",
     "nav.overview": "Panel",
+    "nav.logs": "Protokolle",
     "nav.plugins": "Plugins",
     "nav.settings": "Einstellungen",
 
     "page.overview.sub": "Plugins und Downloads",
+    "page.logs.sub": "Laufzeitaufzeichnungen, Stufen und Dateiverlauf",
     "page.plugins.sub": "Installieren, schalten, Mounts",
     "page.settings.sub": "Plattform, Darstellung, Parameter",
 
@@ -812,15 +894,35 @@
     "settings.stop_confirm": "Plattformprozess stoppen?",
     "settings.modal_console": "Konsolenadresse",
     "settings.modal_dir": "Verzeichnis",
-    "settings.path_scope": "Relative Pfade gelten ab der Instanzwurzel; absolute Pfade werden unverändert übernommen."
+    "settings.path_scope": "Relative Pfade gelten ab der Instanzwurzel; absolute Pfade werden unverändert übernommen.",
+
+    "logs.viewer": "Laufzeitprotokoll",
+    "logs.open": "Protokolle ansehen",
+    "logs.open_settings": "Einstellungen öffnen",
+    "logs.config": "Protokolleinstellungen",
+    "logs.config_hint": "Schalter, Stufe, Verzeichnis und Aufbewahrung werden in den Einstellungen geändert; diese Seite liest nur.",
+    "notify.title": "Benachrichtigungen",
+    "notify.empty": "Keine Benachrichtigungen",
+    "notify.read_all": "Alle als gelesen",
+    "notify.clear": "Leeren",
+    "notify.clear_confirm": "Alle Benachrichtigungen leeren? Nicht umkehrbar.",
+    "notify.unread": "{n} ungelesen",
+    "notify.all_read": "Alles gelesen",
+    "notify.delete": "Löschen",
+    "notify.just_now": "gerade eben",
+    "notify.minutes_ago": "vor {n} Min.",
+    "notify.today": "heute {time}",
+    "notify.yesterday": "gestern {time}"
   },
   "ja": {
     "app.tagline": "プラットフォーム基盤",
     "nav.overview": "パネル",
+    "nav.logs": "ログ",
     "nav.plugins": "プラグイン",
     "nav.settings": "設定",
 
     "page.overview.sub": "プラグインとダウンロード",
+    "page.logs.sub": "実行記録・レベル・ファイル履歴",
     "page.plugins.sub": "インストール・有効化・マウント",
     "page.settings.sub": "プラットフォーム・外観・実行設定",
 
@@ -975,15 +1077,35 @@
     "settings.stop_confirm": "プラットフォームを停止しますか？",
     "settings.modal_console": "コンソールアドレス",
     "settings.modal_dir": "ディレクトリ",
-    "settings.path_scope": "相対パスはインスタンス根が基準です。絶対パスはそのまま使います。"
+    "settings.path_scope": "相対パスはインスタンス根が基準です。絶対パスはそのまま使います。",
+
+    "logs.viewer": "実行ログ",
+    "logs.open": "ログを見る",
+    "logs.open_settings": "設定を開く",
+    "logs.config": "ログ設定",
+    "logs.config_hint": "有効化・レベル・保存先・保持期間は設定ページで変更します。このページは表示のみです。",
+    "notify.title": "通知",
+    "notify.empty": "通知はありません",
+    "notify.read_all": "すべて既読",
+    "notify.clear": "クリア",
+    "notify.clear_confirm": "すべての通知をクリアしますか？元に戻せません。",
+    "notify.unread": "未読 {n} 件",
+    "notify.all_read": "すべて既読",
+    "notify.delete": "削除",
+    "notify.just_now": "たった今",
+    "notify.minutes_ago": "{n} 分前",
+    "notify.today": "今日 {time}",
+    "notify.yesterday": "昨日 {time}"
   },
   "ko": {
     "app.tagline": "플랫폼 코어",
     "nav.overview": "패널",
+    "nav.logs": "로그",
     "nav.plugins": "플러그인",
     "nav.settings": "설정",
 
     "page.overview.sub": "플러그인과 다운로드",
+    "page.logs.sub": "실행 기록, 수준, 파일 이력",
     "page.plugins.sub": "설치·활성화·마운트",
     "page.settings.sub": "플랫폼·모양·실행 설정",
 
@@ -1138,6 +1260,24 @@
     "settings.stop_confirm": "플랫폼 프로세스를 중지할까요?",
     "settings.modal_console": "콘솔 주소",
     "settings.modal_dir": "디렉터리",
-    "settings.path_scope": "상대 경로는 인스턴스 루트 기준이며, 절대 경로는 그대로 사용합니다."
+    "settings.path_scope": "상대 경로는 인스턴스 루트 기준이며, 절대 경로는 그대로 사용합니다.",
+
+    "logs.viewer": "실행 로그",
+    "logs.open": "로그 보기",
+    "logs.open_settings": "설정 열기",
+    "logs.config": "로그 설정",
+    "logs.config_hint": "사용 여부, 수준, 디렉터리, 보존 기간은 설정 페이지에서 바꿉니다. 이 페이지는 보기만 합니다.",
+    "notify.title": "알림",
+    "notify.empty": "알림 없음",
+    "notify.read_all": "모두 읽음",
+    "notify.clear": "비우기",
+    "notify.clear_confirm": "모든 알림을 비울까요? 되돌릴 수 없습니다.",
+    "notify.unread": "안 읽음 {n}",
+    "notify.all_read": "모두 읽음",
+    "notify.delete": "삭제",
+    "notify.just_now": "방금",
+    "notify.minutes_ago": "{n}분 전",
+    "notify.today": "오늘 {time}",
+    "notify.yesterday": "어제 {time}"
   }
 }

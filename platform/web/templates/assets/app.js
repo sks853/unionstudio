@@ -622,6 +622,204 @@
     } catch (_) { /* 忽略 */ }
   }
 
+  // ================= 通知中心（全局） =================
+
+  // 一条通知的时间不用绝对时刻：刚发生的说"刚刚"，当天只说时分，
+  // 更早的才落到日期。翻历史时看到时间戳堆叠没有意义，看到"3 分钟前"才有。
+  function fmtNoticeTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var diff = Math.floor((Date.now() - d.getTime()) / 1000);
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    if (diff < 45) return t('notify.just_now');
+    if (diff < 3600) return t('notify.minutes_ago', { n: Math.max(1, Math.floor(diff / 60)) });
+    var now = new Date();
+    var hm = p2(d.getHours()) + ':' + p2(d.getMinutes());
+    if (d.toDateString() === now.toDateString()) return t('notify.today', { time: hm });
+    var y = new Date(now.getTime() - 86400000);
+    if (d.toDateString() === y.toDateString()) return t('notify.yesterday', { time: hm });
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + hm;
+  }
+
+  function initNotificationCenter() {
+    var openBtn = document.getElementById('nt-open');
+    var pop = document.getElementById('nt-pop');
+    if (!openBtn || !pop) return;
+    var list = document.getElementById('nt-list');
+    var badge = document.getElementById('nt-badge');
+    var count = document.getElementById('nt-count');
+    var errorBox = document.getElementById('nt-error');
+    var readAllBtn = document.getElementById('nt-read-all');
+    var clearBtn = document.getElementById('nt-clear');
+    var closeBtn = document.getElementById('nt-close');
+
+    var loading = false;
+    var opened = false;
+
+    function setBadge(unread) {
+      var n = unread || 0;
+      if (!badge) return;
+      if (n > 0) {
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.hidden = false;
+      } else {
+        badge.hidden = true;
+      }
+      openBtn.classList.toggle('has-unread', n > 0);
+    }
+
+    function showError(msg) {
+      if (!errorBox) return;
+      errorBox.textContent = msg || '';
+      errorBox.hidden = !msg;
+    }
+
+    function itemNode(it) {
+      var row = el('div', 'nt-item' + (it.read ? '' : ' unread') + ' lv-' + (it.level || 'info'));
+      row.appendChild(el('span', 'nt-dot', ''));
+      var box = el('div', 'nt-main');
+      var head = el('div', 'nt-title', it.title || '');
+      head.appendChild(el('span', 'nt-time', fmtNoticeTime(it.time)));
+      box.appendChild(head);
+      if (it.body) box.appendChild(el('div', 'nt-text', it.body));
+      var meta = [];
+      if (it.source) meta.push(it.source);
+      var fields = it.fields || {};
+      Object.keys(fields).forEach(function (k) {
+        if (fields[k] != null && fields[k] !== '') meta.push(k + '=' + fields[k]);
+      });
+      if (meta.length) box.appendChild(el('div', 'nt-meta', meta.join(' · ')));
+      row.appendChild(box);
+
+      var del = el('button', 'nt-del');
+      del.type = 'button';
+      del.textContent = '✕';
+      del.setAttribute('title', t('notify.delete'));
+      del.setAttribute('aria-label', t('notify.delete'));
+      del.addEventListener('click', async function (ev) {
+        ev.stopPropagation();
+        try {
+          await api('/api/notifications/' + encodeURIComponent(it.id), { method: 'DELETE' });
+          row.remove();
+          load();
+        } catch (e) { showError(e.message); }
+      });
+      row.appendChild(del);
+
+      row.addEventListener('click', async function () {
+        if (!it.read) {
+          try { await api('/api/notifications/' + encodeURIComponent(it.id) + '/read', { method: 'POST' }); } catch (_) { /* 已读失败不挡跳转 */ }
+          row.classList.remove('unread');
+          it.read = true;
+        }
+        if (it.link) {
+          closePop();
+          window.location.href = it.link;
+        }
+      });
+      return row;
+    }
+
+    function render(data) {
+      var items = (data && data.items) || [];
+      if (count) {
+        var unread = (data && data.unread) || 0;
+        count.textContent = unread > 0 ? t('notify.unread', { n: unread }) : t('notify.all_read');
+      }
+      if (readAllBtn) readAllBtn.disabled = ((data && data.unread) || 0) === 0;
+      if (clearBtn) clearBtn.disabled = items.length === 0;
+      // 列表整体重建：通知量级小，保住滚动位置比省几次 DOM 创建更划算。
+      var keepTop = list.scrollTop;
+      list.textContent = '';
+      if (!items.length) {
+        list.appendChild(el('div', 'empty-line', t('notify.empty')));
+        return;
+      }
+      items.forEach(function (it) { list.appendChild(itemNode(it)); });
+      list.scrollTop = keepTop;
+    }
+
+    async function load() {
+      if (loading) return;
+      loading = true;
+      try {
+        var data = await api('/api/notifications?limit=100');
+        render(data);
+        setBadge(data && data.unread);
+        showError('');
+      } catch (e) {
+        // 401/501 之类不该把浮层变成错误页：没有通知能力就当没有通知。
+        if (e && e.code === 'notify_off') {
+          render({ items: [], unread: 0 });
+        } else {
+          showError(e.message);
+        }
+      } finally {
+        loading = false;
+      }
+    }
+
+    function openPop() {
+      if (!pop.hidden) return;
+      pop.hidden = false;
+      opened = true;
+      openBtn.setAttribute('aria-expanded', 'true');
+      load();
+    }
+
+    function closePop() {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      opened = false;
+      openBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    openBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (pop.hidden) openPop(); else closePop();
+    });
+    if (closeBtn) closeBtn.addEventListener('click', closePop);
+
+    document.addEventListener('click', function (ev) {
+      if (pop.hidden) return;
+      if (pop.contains(ev.target) || openBtn.contains(ev.target)) return;
+      closePop();
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !pop.hidden) closePop();
+    });
+
+    if (readAllBtn) {
+      readAllBtn.addEventListener('click', async function () {
+        try {
+          await api('/api/notifications/read', { method: 'POST' });
+          await load();
+        } catch (e) { showError(e.message); }
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', async function () {
+        if (!window.confirm(t('notify.clear_confirm'))) return;
+        try {
+          await api('/api/notifications/clear', { method: 'POST' });
+          await load();
+        } catch (e) { showError(e.message); }
+      });
+    }
+
+    // 未读数随全站状态走：不打开浮层也能看到有没有新消息。
+    window.addEventListener('status', function (e) {
+      var n = (e.detail && e.detail.notifications) || {};
+      setBadge(n.unread);
+      // 浮层开着时顺带刷新列表，新通知不用等用户手动点刷新。
+      if (opened) load();
+    });
+
+    load();
+  }
+
   // ================= 概览页 =================
 
   function initOverview() {
@@ -1227,7 +1425,8 @@
     var refreshBtn = document.getElementById('lg-refresh');
     var clearBtn = document.getElementById('lg-clear');
     var autoBox = document.getElementById('lg-auto');
-    var errorBox = document.getElementById('st-error');
+    // 日志页用自己的横幅，设置页用顶部那条：两处都可能承载错误提示。
+    var errorBox = document.getElementById('lg-error') || document.getElementById('st-error');
     var autoTimer = null;
 
     function showError(msg) {
@@ -1314,6 +1513,11 @@
           level: data.level || (levelSel.value || '-')
         });
       }
+      // 日志页底部那块只读状态：参数的真实来源是配置，这里只映出当前生效值。
+      setText('lg-root', data.dir || '-');
+      setText('lg-level-now', data.level || '-');
+      setText('lg-size', data.max_size_mb == null ? '-' : data.max_size_mb);
+      setText('lg-days', data.keep_days == null ? '-' : data.keep_days);
     }
 
     async function load() {
@@ -1347,6 +1551,11 @@
       stopAuto();
       if (autoBox.checked) autoTimer = setInterval(load, 3000);
     });
+
+    var toSettings = document.getElementById('lg-to-settings');
+    if (toSettings) {
+      toSettings.addEventListener('click', function () { window.location.href = '/p/settings'; });
+    }
 
     load();
   }
@@ -1566,6 +1775,12 @@
       });
     }
 
+    // 日志查看器搬到了独立的日志页：这里只留一个入口，避免两处各有一份轮询。
+    var openLogs = document.getElementById('st-open-logs');
+    if (openLogs) {
+      openLogs.addEventListener('click', function () { window.location.href = '/p/logs'; });
+    }
+
     var importBtn = document.getElementById('st-import');
     var importFile = document.getElementById('st-import-file');
     if (importBtn && importFile) {
@@ -1610,7 +1825,6 @@
     });
 
     load();
-    initLogViewer();
   }
 
   // ---------- 偏好：皮肤与语言 ----------
@@ -1673,6 +1887,7 @@
     applyI18n(document);
     initPreferences();
     initDownloadCenter();
+    initNotificationCenter();
     startTopClock();
     startStatusPolling();
     // 页面由产品自己渲染时（片段根节点标 data-ui="product"），平台只保留壳子能力，
@@ -1683,6 +1898,8 @@
       if (document.getElementById('page-plugins')) initPlugins();
       if (document.getElementById('page-settings')) initSettings();
     }
+    // 日志查看器跟着节点走：设置页不再内嵌它，日志页自己带一份。
+    if (document.getElementById('lg-list')) initLogViewer();
   });
 
   window.US = {

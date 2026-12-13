@@ -30,6 +30,7 @@ import (
 	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
 	"unionstudio/platform/logx"
+	"unionstudio/platform/notify"
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/session"
 	"unionstudio/platform/update"
@@ -90,10 +91,12 @@ type Deps struct {
 	Licenses *license.Store
 	Sessions *session.Manager
 	// Logs 是平台运行日志管理器；为 nil 时 /api/logs 返回 501，其它接口照常工作。
-	Logs      *logx.Manager
-	Modules   []Module
-	Info      Info
-	StartedAt time.Time
+	Logs *logx.Manager
+	// Notifications 是通知中心；为 nil 时 /api/notifications 返回 501。
+	Notifications *notify.Manager
+	Modules       []Module
+	Info          Info
+	StartedAt     time.Time
 	// SharedDir 返回共享数据根的绝对路径（配置改动后要能反映出来），
 	// 为空表示这次装配没有共享根。
 	SharedDir func() string
@@ -112,6 +115,7 @@ type Server struct {
 	licenses  *license.Store
 	sessions  *session.Manager
 	logs      *logx.Manager
+	notes     *notify.Manager
 	renderer  *web.Renderer
 	modules   []Module
 	info      Info
@@ -149,6 +153,7 @@ func New(d Deps) *Server {
 		licenses:  d.Licenses,
 		sessions:  d.Sessions,
 		logs:      d.Logs,
+		notes:     d.Notifications,
 		renderer:  d.Renderer,
 		modules:   d.Modules,
 		info:      d.Info,
@@ -190,6 +195,11 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/logs", s.handleLogs)
 	mux.HandleFunc("POST /api/logs/clear", s.handleLogsClear)
+	mux.HandleFunc("GET /api/notifications", s.handleNotifications)
+	mux.HandleFunc("POST /api/notifications/read", s.handleNotificationsReadAll)
+	mux.HandleFunc("POST /api/notifications/{id}/read", s.handleNotificationRead)
+	mux.HandleFunc("DELETE /api/notifications/{id}", s.handleNotificationRemove)
+	mux.HandleFunc("POST /api/notifications/clear", s.handleNotificationsClear)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("POST /api/config", s.handlePostConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
@@ -243,6 +253,15 @@ func (s *Server) recoverMW(next http.Handler) http.Handler {
 				} else {
 					// 没有日志管理器时退回标准库 logger，避免 panic 现场丢失。
 					s.logger.Printf("[http] panic %s %s: %v\n%s", r.Method, r.URL.Path, v, stack)
+				}
+				// 请求处理崩掉是"必须让人知道"的事：记一条通知，顶栏能立刻看到。
+				if s.notes != nil {
+					s.notes.Publish(notify.In{
+						Level:  notify.LevelError,
+						Source: "http",
+						Title:  "请求处理 panic",
+						Body:   fmt.Sprintf("%s %s: %v", r.Method, r.URL.Path, v),
+					})
 				}
 				// 已经写过响应头就不能再补 500；没写过才回一份 JSON 错误。
 				if !rw.wroteHeader {
@@ -357,7 +376,9 @@ type Status struct {
 	Plugins     PluginSummary `json:"plugins"`
 	Downloads   DownSummary   `json:"downloads"`
 	Protected   ProtSummary   `json:"protected"`
-	Warning     string        `json:"warning"`
+	// Notifications 只带未读与级别计数：顶栏角标靠它，列表另外拉。
+	Notifications notify.Summary `json:"notifications"`
+	Warning       string         `json:"warning"`
 }
 
 // PluginSummary 是插件计数。
@@ -456,6 +477,9 @@ func (s *Server) status() Status {
 	}
 	if msg, at := s.st.LastError(); msg != "" && !at.IsZero() {
 		st.Warning = fmt.Sprintf("配置改动被拒绝（%s）：%s", at.Format("15:04:05"), msg)
+	}
+	if s.notes != nil {
+		st.Notifications = s.notes.Summary()
 	}
 	return st
 }

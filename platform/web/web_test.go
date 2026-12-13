@@ -12,7 +12,7 @@ func TestNewLoadsBuiltinPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("构造渲染器失败: %v", err)
 	}
-	for _, id := range []string{PageOverview, PagePlugins, PageSettings} {
+	for _, id := range []string{PageOverview, PageLogs, PagePlugins, PageSettings} {
 		if !r.HasPage(id) {
 			t.Fatalf("缺少内置页面 %s", id)
 		}
