@@ -116,6 +116,12 @@ func New(opts Options) (*App, error) {
 	}
 	cfg := st.Snapshot()
 
+	// 组合工程可以在配置里给产品改名：内核二进制不变，产品身份跟着实例走。
+	if p := strings.TrimSpace(cfg.Product.Name); p != "" {
+		opts.Name = p
+		name = p
+	}
+
 	// 实例根就是配置文件所在目录：plugins、data、tmp、downloads、logs 全在它下面。
 	// 先拿到独占锁，再碰任何一个目录——同一个实例根跑两个进程会互相覆盖插件目录。
 	dir := st.Dir()
@@ -281,6 +287,8 @@ func New(opts Options) (*App, error) {
 		Modules:       opts.Modules,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
+			// 产品首页由组合工程在配置里指定（通常是插件反代入口），留空按内置面板。
+			Landing: strings.TrimSpace(cfg.Product.Landing),
 		},
 		// 闭包读当前配置：shared_dir 改了之后状态页立刻显示新路径。
 		SharedDir: func() string { return resolveShared(dir, st.Snapshot().SharedDir) },

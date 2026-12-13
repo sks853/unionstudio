@@ -68,6 +68,16 @@ type UpdateConfig struct {
 	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
 }
 
+// ProductConfig 是产品身份：组装工程（例如 UnionStudioNode）用它给自己的组合
+// 起名并指定首页，平台内核因此不需要为每个产品各编一份二进制。
+//
+// 两者都留空时按内核默认（UnionStudio、/）。Landing 必须是平台自己的路径，
+// 典型值是插件反代入口 /plugin/<id>/。
+type ProductConfig struct {
+	Name    string `json:"name,omitempty"`
+	Landing string `json:"landing,omitempty"`
+}
+
 // AuthConfig 是控制台登录验证。默认关闭：能力在，但不启用。
 //
 // 密码只以「盐 + 迭代哈希」形式落盘，配置接口读出来时这两项一律打码，
@@ -95,9 +105,11 @@ func (a AuthConfig) Mask() AuthConfig {
 type Config struct {
 	// AdminListen 是控制台的地址。平台只有这一个监听：页面、/api、插件反代
 	// 与产品路由都挂在它上面，不存在第二个对外入口。
-	AdminListen string         `json:"admin_listen"`
-	Log         LogConfig      `json:"log"`
-	Download    DownloadConfig `json:"download"`
+	AdminListen string `json:"admin_listen"`
+	// Product 是产品身份（名称与首页），由组合工程写入；留空按内核默认。
+	Product  ProductConfig  `json:"product,omitempty"`
+	Log      LogConfig      `json:"log"`
+	Download DownloadConfig `json:"download"`
 	// Auth 是控制台登录验证，默认关闭。
 	Auth AuthConfig `json:"auth"`
 	// SharedDir 是所有实例共用的数据根，按插件 id 建子目录（<shared_dir>/<id>/）。
@@ -197,6 +209,8 @@ func ApplyDefaults(c *Config) {
 		c.Auth.SessionTTL = int(DefaultSessionTTL / time.Second)
 	}
 	c.Auth.User = strings.TrimSpace(c.Auth.User)
+	c.Product.Name = strings.TrimSpace(c.Product.Name)
+	c.Product.Landing = strings.TrimSpace(c.Product.Landing)
 	if c.Update.CheckIntervalHours <= 0 {
 		c.Update.CheckIntervalHours = 24
 	}
@@ -270,6 +284,10 @@ func Validate(c *Config) error {
 	}
 	if strings.TrimSpace(c.SharedDir) == "" {
 		return errors.New("shared_dir 不能为空")
+	}
+	// 首页只能是平台自己的路径：写完整 URL 会把浏览器带到内核管不到的地方。
+	if l := strings.TrimSpace(c.Product.Landing); l != "" && !strings.HasPrefix(l, "/") {
+		return fmt.Errorf("product.landing 必须是平台内的路径（以 / 开头），当前 %q", l)
 	}
 	// 更新源只允许 https：更新包里是可执行的平台本体，明文或自签证书
 	// 等于把替换权交给链路上的任何人。

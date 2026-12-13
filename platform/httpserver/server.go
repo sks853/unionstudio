@@ -75,6 +75,9 @@ type Info struct {
 	Version string
 	Commit  string
 	Built   string
+	// Landing 是产品首页（平台内路径）。为空时首页是内置面板；
+	// 组合工程把它指向插件反代入口，产品看起来就只有一个自己的页面。
+	Landing string
 }
 
 // Deps 是服务层的全部依赖，缺一项就关掉对应的一组接口。
@@ -232,7 +235,7 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("POST /api/update/cancel", s.handleUpdateCancel)
 	mux.HandleFunc("GET /p/{id}", s.handlePage)
 	// 根路径用精确匹配 {$}：写成 "GET /" 会与 "/plugin/" 这类通配前缀冲突。
-	mux.HandleFunc("GET /{$}", s.handlePage)
+	mux.HandleFunc("GET /{$}", s.handleHome)
 	s.mountModules(mux)
 	// 恢复中间件包在 mux 外层：handler 或模块路由 panic 先被它兜住，记日志并回 500，
 	// 不崩进程；登录中间件再包在恢复中间件外面，未登录请求照常走鉴权判断。
@@ -324,6 +327,20 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(raw)
+}
+
+// handleHome 处理根路径：产品在配置里指定了首页（通常是插件反代入口）就
+// 跳过去，否则渲染内置面板。跳转而不是内嵌，是为了让插件的页面拿到自己的
+// 相对路径与资源，不必为「被谁套着」改写。
+func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
+	if l := strings.TrimSpace(s.info.Landing); l != "" && l != "/" {
+		if !strings.HasSuffix(l, "/") {
+			l += "/"
+		}
+		http.Redirect(w, r, l, http.StatusTemporaryRedirect)
+		return
+	}
+	s.handlePage(w, r)
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
