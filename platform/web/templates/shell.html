@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="/assets/app.css">
+  {{range .Styles}}<link rel="stylesheet" href="{{.}}">
+  {{end}}
   <script>
     // 皮肤与语言都在首屏之前定好，避免先白后黑、先中文后英文。
     (function () {
@@ -25,7 +27,7 @@
     })();
   </script>
 </head>
-<body>
+<body data-page="{{.PageID}}">
   <div class="shell">
     <aside class="side">
       <div class="brand">
@@ -41,11 +43,11 @@
       </nav>
 
       <div class="side-foot">
-        <button type="button" class="dl-btn" id="dl-open" aria-haspopup="true" aria-controls="dl-pop">
+        {{if .ShowDownloads}}<button type="button" class="dl-btn" id="dl-open" aria-haspopup="true" aria-controls="dl-pop">
           <span class="ico" aria-hidden="true">↓</span>
           <span data-i18n="dl.title"></span>
           <span class="dl-badge" id="dl-badge" hidden>0</span>
-        </button>
+        </button>{{end}}
         <div class="side-meta">v{{.Version}}</div>
       </div>
     </aside>
@@ -76,7 +78,7 @@
   </div>
 
   <!-- 下载中心：全局一个入口，聚合用户下载、插件下载、升级包，不占任何页面的版面。 -->
-  <div class="dl-pop" id="dl-pop" hidden>
+  {{if .ShowDownloads}}<div class="dl-pop" id="dl-pop" hidden>
     <div class="dl-pop-head">
       <h3 data-i18n="dl.title"></h3>
       <div class="spacer"></div>
@@ -104,7 +106,7 @@
       <div class="empty-line" id="dl-empty" hidden data-i18n="dl.empty"></div>
     </div>
     <div class="field-error" id="dl-error" hidden></div>
-  </div>
+  </div>{{end}}
 
   <script>
     window.__i18n = {{.I18nJSON}};
@@ -112,5 +114,7 @@
     window.__product = "{{.Product}}";
   </script>
   <script src="/assets/app.js"></script>
+  {{range .Scripts}}<script src="{{.}}"></script>
+  {{end}}
 </body>
 </html>

@@ -1349,11 +1349,22 @@
   // ---------- 启动 ----------
 
   // 顶部四个 chip 由全站状态统一填，任何页面都在。
+  // 状态里没有的能力就不显示这个 chip：没有下载能力的产物不该顶一个「下载 0」。
+  function toggleChip(id, present) {
+    var node = document.getElementById(id);
+    if (!node) return;
+    var chip = node.closest('.chip');
+    if (chip) chip.hidden = !present;
+  }
+
   window.addEventListener('status', function (e) {
     var st = e.detail || {};
     var p = st.plugins || {};
     var d = st.downloads || {};
     if (st.version) setText('chip-version', 'v' + st.version);
+    toggleChip('chip-uptime', st.uptime_sec != null);
+    toggleChip('chip-plugins', !!st.plugins);
+    toggleChip('chip-downloads', !!st.downloads);
     setText('chip-plugins', (p.enabled || 0) + '/' + (p.total || 0));
     setText('chip-downloads', d.running || 0);
     var conn = document.getElementById('conn');
@@ -1369,9 +1380,14 @@
     initDownloadCenter();
     startTopClock();
     startStatusPolling();
-    if (document.getElementById('page-overview')) initOverview();
-    if (document.getElementById('page-plugins')) initPlugins();
-    if (document.getElementById('page-settings')) initSettings();
+    // 页面由产品自己渲染时（片段根节点标 data-ui="product"），平台只保留壳子能力，
+    // 不再初始化平台自带的面板/插件/设置逻辑，避免抢同一批节点。
+    var ownedByProduct = document.querySelector('[data-ui="product"]');
+    if (!ownedByProduct) {
+      if (document.getElementById('page-overview')) initOverview();
+      if (document.getElementById('page-plugins')) initPlugins();
+      if (document.getElementById('page-settings')) initSettings();
+    }
   });
 
   window.US = {

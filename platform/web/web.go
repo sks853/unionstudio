@@ -39,6 +39,9 @@ type Page struct {
 	ID       string
 	Label    string // 直接文案；给了 LabelKey 时以 LabelKey 为准
 	LabelKey string
+	// Icon 是侧栏图标。留空按内置页面回落，产品页面只剩一个圆点——
+	// 图标和导航文字一样属于壳子，产品只声明，不该自己画侧栏。
+	Icon     string
 	Order    int
 	Template string
 	FS       fs.FS
@@ -73,8 +76,14 @@ type View struct {
 	Version  string
 	Lang     string
 	Nav      []NavItem
-	Content  htmltmpl.HTML
-	I18nJSON htmltmpl.JS
+	// Styles / Scripts 是产品注册的附加资源，按注册顺序注入壳子。
+	// 壳子自己只有一份 app.css + app.js，产品需要业务脚本时不该另起一套壳。
+	Styles []string
+	Scripts []string
+	// ShowDownloads 决定左下角的下载入口在不在：没有下载能力的产物不该显示它。
+	ShowDownloads bool
+	Content       htmltmpl.HTML
+	I18nJSON      htmltmpl.JS
 }
 
 // pageView 是片段看到的数据。
@@ -95,6 +104,8 @@ type Request struct {
 	Title   string
 	// Data 原样交给片段模板，产品的页面可以据此塞初始数据。
 	Data any
+	// HideDownloads 给没有下载能力的产物用：壳子连入口带浮层都不渲染。
+	HideDownloads bool
 }
 
 // Renderer 持有已解析的模板与字典，构造一次复用到底。
@@ -104,7 +115,15 @@ type Renderer struct {
 	metas  []Page
 	dict   map[string]map[string]string
 	langs  []string
-	assets map[string]string // 资源名 → 内嵌路径
+	assets map[string]assetFile // 资源名 → 文件位置
+	styles []string
+	scripts []string
+}
+
+// assetFile 说明一份资源从哪个 FS 读：平台自己的或产品注册的。
+type assetFile struct {
+	fsys fs.FS
+	path string
 }
 
 // New 解析内置模板与产品注册的页面。extra 里的 id 与内置冲突时以产品为准，
@@ -112,7 +131,7 @@ type Renderer struct {
 func New(extra []Page) (*Renderer, error) {
 	r := &Renderer{
 		pages:  map[string]*htmltmpl.Template{},
-		assets: map[string]string{},
+		assets: map[string]assetFile{},
 	}
 	shellRaw, err := builtin.ReadFile("templates/shell.html")
 	if err != nil {
@@ -149,7 +168,7 @@ func New(extra []Page) (*Renderer, error) {
 	if des, err := fs.ReadDir(builtin, "templates/assets"); err == nil {
 		for _, de := range des {
 			if !de.IsDir() {
-				r.assets[de.Name()] = "templates/assets/" + de.Name()
+				r.assets[de.Name()] = assetFile{fsys: builtin, path: "templates/assets/" + de.Name()}
 			}
 		}
 	}
@@ -256,13 +275,65 @@ func (r *Renderer) Dict(lang string) map[string]string {
 	return out
 }
 
+// RegisterAsset 把产品自己的一份资源登记进壳子的资源表。
+// name 是 URL 里的文件名（如 usn.js），fsys/path 指向产品 embed 里的位置。
+// 同名的产品资源覆盖平台资源：产品换掉一份脚本不该改平台代码。
+func (r *Renderer) RegisterAsset(name string, fsys fs.FS, p string) {
+	if strings.TrimSpace(name) == "" || fsys == nil || strings.TrimSpace(p) == "" {
+		return
+	}
+	r.assets[name] = assetFile{fsys: fsys, path: p}
+}
+
+// RegisterStyle / RegisterScript 声明壳子要额外引用的资源地址。
+// 地址按原样写进 HTML，产品自己保证 /assets/ 下能取到。
+func (r *Renderer) RegisterStyle(url string) {
+	if u := strings.TrimSpace(url); u != "" {
+		r.styles = append(r.styles, u)
+	}
+}
+
+func (r *Renderer) RegisterScript(url string) {
+	if u := strings.TrimSpace(url); u != "" {
+		r.scripts = append(r.scripts, u)
+	}
+}
+
+// MergeDict 把产品的字典并进平台字典，产品同名 key 优先。
+// 产品的文案因此和平台走同一套 data-i18n / window.__i18n 机制，不再自带一份。
+func (r *Renderer) MergeDict(extra map[string]map[string]string) {
+	if len(extra) == 0 {
+		return
+	}
+	if r.dict == nil {
+		r.dict = map[string]map[string]string{}
+	}
+	for lang, kv := range extra {
+		m, ok := r.dict[lang]
+		if !ok {
+			m = map[string]string{}
+			r.dict[lang] = m
+		}
+		for k, v := range kv {
+			if v != "" {
+				m[k] = v
+			}
+		}
+	}
+	r.langs = r.langs[:0]
+	for lang := range r.dict {
+		r.langs = append(r.langs, lang)
+	}
+	sort.Strings(r.langs)
+}
+
 // Asset 返回内嵌资源的正文与内容类型。
 func (r *Renderer) Asset(name string) ([]byte, string, bool) {
-	p, ok := r.assets[name]
+	f, ok := r.assets[name]
 	if !ok {
 		return nil, "", false
 	}
-	raw, err := builtin.ReadFile(p)
+	raw, err := fs.ReadFile(f.fsys, f.path)
 	if err != nil {
 		return nil, "", false
 	}
@@ -304,15 +375,18 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		return fmt.Errorf("序列化字典失败: %w", err)
 	}
 	view := View{
-		Title:    req.Title,
-		PageID:   req.PageID,
-		Subtitle: r.T(req.Lang, "page."+req.PageID+".sub"),
-		Product:  req.Product,
-		Version:  req.Version,
-		Lang:     req.Lang,
-		Nav:      r.nav(req.PageID, req.Lang),
-		Content:  htmltmpl.HTML(frag.String()),
-		I18nJSON: htmltmpl.JS(dictRaw),
+		Title:         req.Title,
+		PageID:        req.PageID,
+		Subtitle:      r.T(req.Lang, "page."+req.PageID+".sub"),
+		Product:       req.Product,
+		Version:       req.Version,
+		Lang:          req.Lang,
+		Nav:           r.nav(req.PageID, req.Lang),
+		Styles:        append([]string(nil), r.styles...),
+		Scripts:       append([]string(nil), r.scripts...),
+		ShowDownloads: !req.HideDownloads,
+		Content:       htmltmpl.HTML(frag.String()),
+		I18nJSON:      htmltmpl.JS(dictRaw),
 	}
 	if err := r.shell.Execute(w, view); err != nil {
 		return fmt.Errorf("渲染模板骨架失败: %w", err)
@@ -335,7 +409,11 @@ func (r *Renderer) nav(active, lang string) []NavItem {
 		if p.ID == PageOverview {
 			href = "/"
 		}
-		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Icon: pageIcon(p.ID), Active: p.ID == active})
+		icon := strings.TrimSpace(p.Icon)
+		if icon == "" {
+			icon = pageIcon(p.ID)
+		}
+		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Icon: icon, Active: p.ID == active})
 	}
 	return out
 }
