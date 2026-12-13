@@ -39,6 +39,9 @@ type Page struct {
 	ID       string
 	Label    string // 直接文案；给了 LabelKey 时以 LabelKey 为准
 	LabelKey string
+	// Sub 是页面副标题的直接文案（标题下方那行小字）。产品页面没有字典条目时
+	// 用它，壳子就不会把 page.<id>.sub 这种键名当标题显示出来。
+	Sub string
 	// Icon 是侧栏图标。留空按内置页面回落，产品页面只剩一个圆点——
 	// 图标和导航文字一样属于壳子，产品只声明，不该自己画侧栏。
 	Icon     string
@@ -59,19 +62,25 @@ func Builtins() []Page {
 }
 
 // NavItem 是侧栏的一项，由服务层填好再交给壳子。
+//
+// I18nKey 只在字典里确实有这个键时才填。壳子据此决定要不要写 data-i18n：
+// 产品页面直接给了 Label 的，不该再挂一个查不到的键，否则前端填字会把
+// 已经正确的文案覆盖成键名（nav.designer 就是这么冒出来的）。
 type NavItem struct {
-	ID     string
-	Href   string
-	Label  string
-	Icon   string
-	Active bool
+	ID      string
+	Href    string
+	Label   string
+	Icon    string
+	Active  bool
+	I18nKey string
 }
 
 // View 是壳子拿到的数据。
 type View struct {
-	Title    string
-	PageID   string
-	Subtitle string
+	Title       string
+	PageID      string
+	Subtitle    string
+	SubtitleKey string // 空表示文案已经定稿，壳子不要挂 data-i18n
 	Product  string
 	Version  string
 	Lang     string
@@ -374,10 +383,12 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 	if err != nil {
 		return fmt.Errorf("序列化字典失败: %w", err)
 	}
+	sub, subKey := r.subtitle(req.Lang, req.PageID)
 	view := View{
 		Title:         req.Title,
 		PageID:        req.PageID,
-		Subtitle:      r.T(req.Lang, "page."+req.PageID+".sub"),
+		Subtitle:      sub,
+		SubtitleKey:   subKey,
 		Product:       req.Product,
 		Version:       req.Version,
 		Lang:          req.Lang,
@@ -398,9 +409,14 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 func (r *Renderer) nav(active, lang string) []NavItem {
 	out := make([]NavItem, 0, len(r.metas))
 	for _, p := range r.metas {
+		// 文案优先字典，字典里没有就用产品给的直接文案，最后才是 id。
+		// 绝不把 key 当文案交给界面。
 		label := p.Label
+		key := ""
 		if p.LabelKey != "" {
-			label = r.T(lang, p.LabelKey)
+			if v := r.T(lang, p.LabelKey); v != p.LabelKey {
+				label, key = v, p.LabelKey
+			}
 		}
 		if label == "" {
 			label = p.ID
@@ -413,9 +429,29 @@ func (r *Renderer) nav(active, lang string) []NavItem {
 		if icon == "" {
 			icon = pageIcon(p.ID)
 		}
-		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Icon: icon, Active: p.ID == active})
+		out = append(out, NavItem{ID: p.ID, Href: href, Label: label, Icon: icon, Active: p.ID == active, I18nKey: key})
 	}
 	return out
+}
+
+// subtitle 返回副标题文案与可用键。产品页面既没 Sub 也没字典条目时给空串：
+// 标题下面留白，好过显示 page.designer.sub。
+func (r *Renderer) subtitle(lang, id string) (string, string) {
+	meta := Page{}
+	for _, p := range r.metas {
+		if p.ID == id {
+			meta = p
+			break
+		}
+	}
+	if meta.Sub != "" {
+		return meta.Sub, ""
+	}
+	key := "page." + id + ".sub"
+	if v := r.T(lang, key); v != key {
+		return v, key
+	}
+	return "", ""
 }
 
 // pageIcon 给每个内置页面配一个字符图标；产品页面没配就落到一个圆点。

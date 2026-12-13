@@ -56,6 +56,10 @@ type Options struct {
 	Modules []httpserver.Module
 	// Pages 是产品注册的页面；与内置页面同 id 时覆盖内置实现。
 	Pages []web.Page
+	// Dict 是产品自己的词典（语言 → 键 → 文案），与平台词典同机制合并，
+	// 产品同名键优先。产品页面要新增导航项或标题，只需在这里补词条，
+	// 不必去改壳子，也不必在浏览器里用定时器改文字。
+	Dict map[string]map[string]string
 	// Protected 是产品编译进二进制的受保护 id，不受 protect.json 影响。
 	Protected []string
 	// HostMethods 让产品追加自己的宿主方法；传 nil 表示只提供平台内置的那几组。
@@ -173,6 +177,9 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
+	// 产品词典必须在第一次渲染前合进来：导航文案在服务端就要算好，
+	// 晚一步就只能靠前端补字，那正是我们要避免的。
+	renderer.MergeDict(opts.Dict)
 
 	// 插件授权表与登录会话都是实例级的基础能力：前者读 licenses.json，
 	// 后者需要一把落在实例目录的签名密钥。任一项装不起来只是能力缺失，

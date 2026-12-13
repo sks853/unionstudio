@@ -26,14 +26,25 @@
   }
 
   // 填充 data-i18n（文本）、data-i18n-ph（placeholder）、data-i18n-title（title）。
+  // 字典缺键时不覆盖节点已有的内容：产品页面的文案可能由服务端或产品脚本写好，
+  // 用一个查不到的键把它盖成键名是内核的错，不是产品的错。
   function applyI18n(root) {
     var scope = root || document;
-    var nodes = scope.querySelectorAll('[data-i18n]');
-    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
-    nodes = scope.querySelectorAll('[data-i18n-ph]');
-    for (var j = 0; j < nodes.length; j++) nodes[j].placeholder = t(nodes[j].getAttribute('data-i18n-ph'));
-    nodes = scope.querySelectorAll('[data-i18n-title]');
-    for (var k = 0; k < nodes.length; k++) nodes[k].title = t(nodes[k].getAttribute('data-i18n-title'));
+    function fill(nodes, prop, attr) {
+      for (var i = 0; i < nodes.length; i++) {
+        var key = nodes[i].getAttribute(attr);
+        var v = t(key);
+        if (v === key) {
+          var cur = prop ? (nodes[i][prop] || '') : (nodes[i].textContent || '');
+          if (cur.trim()) continue;
+        }
+        if (prop) nodes[i][prop] = v;
+        else nodes[i].textContent = v;
+      }
+    }
+    fill(scope.querySelectorAll('[data-i18n]'), '', 'data-i18n');
+    fill(scope.querySelectorAll('[data-i18n-ph]'), 'placeholder', 'data-i18n-ph');
+    fill(scope.querySelectorAll('[data-i18n-title]'), 'title', 'data-i18n-title');
   }
 
   // ---------- 皮肤 ----------
