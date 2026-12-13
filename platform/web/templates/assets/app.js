@@ -725,7 +725,8 @@
       var items = (data && data.items) || [];
       if (count) {
         var unread = (data && data.unread) || 0;
-        count.textContent = unread > 0 ? t('notify.unread', { n: unread }) : t('notify.all_read');
+        // 0 条未读时不写字：右边的「全部已读」是动作，这里再写一遍就成了两个同义文案。
+        count.textContent = unread > 0 ? t('notify.unread', { n: unread }) : '';
       }
       if (readAllBtn) readAllBtn.disabled = ((data && data.unread) || 0) === 0;
       if (clearBtn) clearBtn.disabled = items.length === 0;
