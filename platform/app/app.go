@@ -24,6 +24,8 @@ import (
 	"unionstudio/platform/download"
 	"unionstudio/platform/host"
 	"unionstudio/platform/httpserver"
+	"unionstudio/platform/license"
+	"unionstudio/platform/session"
 	"unionstudio/platform/instancelock"
 	"unionstudio/platform/listen"
 	"unionstudio/platform/logx"
@@ -172,6 +174,20 @@ func New(opts Options) (*App, error) {
 		return fail(err)
 	}
 
+	// 插件授权表与登录会话都是实例级的基础能力：前者读 licenses.json，
+	// 后者需要一把落在实例目录的签名密钥。任一项装不起来只是能力缺失，
+	// 不该阻止平台启动——面板仍要能用。
+	lics, err := license.Open(filepath.Join(dir, "licenses.json"))
+	if err != nil {
+		logger.Printf("[授权] 许可证文件不可用，按全部免费处理: %v", err)
+		lics = nil
+	}
+	sess, err := session.Open(dir)
+	if err != nil {
+		logger.Printf("[登录] 会话模块不可用: %v", err)
+		sess = nil
+	}
+
 	// 更新能力只在配置里给了 feed_url 时装配：没有更新源就没有可检查的东西，
 	// 界面上该能力整体显示为不可用，而不是留一个永远失败的按钮。
 	var upd *update.Manager
@@ -205,6 +221,8 @@ func New(opts Options) (*App, error) {
 		Guard:     guard,
 		Compiled:  opts.Protected,
 		Renderer:  renderer,
+		Licenses:  lics,
+		Sessions:  sess,
 		Modules:   opts.Modules,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
@@ -213,6 +231,25 @@ func New(opts Options) (*App, error) {
 		SharedDir: func() string { return resolveShared(dir, st.Snapshot().SharedDir) },
 		StartedAt: time.Now(),
 	})
+	if sess != nil {
+		// 首次装配后立刻按配置生效；此后配置热更新由 OnChange 推过去。
+		acfg := st.Snapshot().Auth
+		ttl := time.Duration(acfg.SessionTTL) * time.Second
+		if ttl <= 0 {
+			ttl = config.DefaultSessionTTL
+		}
+		sess.Configure(acfg.Enabled, acfg.User, acfg.PassHash, acfg.Salt, ttl)
+		st.OnChange(func(c *config.Config, err error) {
+			if c == nil || err != nil {
+				return
+			}
+			ttl := time.Duration(c.Auth.SessionTTL) * time.Second
+			if ttl <= 0 {
+				ttl = config.DefaultSessionTTL
+			}
+			sess.Configure(c.Auth.Enabled, c.Auth.User, c.Auth.PassHash, c.Auth.Salt, ttl)
+		})
+	}
 
 	return &App{
 		opts: opts, cfg: st, lock: lock, logger: logger, guard: guard,

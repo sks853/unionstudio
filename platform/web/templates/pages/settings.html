@@ -19,6 +19,37 @@
     </section>
 
     <section>
+      <h2><span class="title" data-i18n="settings.access"></span><span class="spacer" id="st-auth-state"></span></h2>
+      <div class="formv">
+        <div>
+          <label class="sw">
+            <input type="checkbox" id="st-auth-enabled">
+            <span class="track"><i></i></span>
+            <span class="swtxt" data-i18n="settings.auth.enabled"></span>
+          </label>
+        </div>
+        <div class="grid2">
+          <div>
+            <label data-i18n="settings.auth.user"></label>
+            <input id="st-auth-user" autocomplete="username">
+          </div>
+          <div>
+            <label data-i18n="settings.auth.pass"></label>
+            <input id="st-auth-pass" type="password" autocomplete="new-password" placeholder="">
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label data-i18n="settings.auth.ttl"></label>
+            <input id="st-auth-ttl" type="number" min="1" step="1">
+          </div>
+          <div></div>
+        </div>
+        <div><button class="primary" id="st-save-auth" data-i18n="common.save"></button></div>
+      </div>
+    </section>
+
+    <section>
       <h2><span class="title" data-i18n="settings.appearance"></span></h2>
       <div class="formv">
         <div>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}}</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/picker.css">
   {{range .Styles}}<link rel="stylesheet" href="{{.}}">
   {{end}}
   <script>
@@ -114,6 +115,7 @@
     window.__product = "{{.Product}}";
   </script>
   <script src="/assets/app.js"></script>
+  <script src="/assets/picker.js"></script>
   {{range .Scripts}}<script src="{{.}}"></script>
   {{end}}
 </body>

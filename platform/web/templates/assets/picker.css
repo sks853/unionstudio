@@ -1,0 +1,164 @@
+/* 路径选择器：平台的通用弹层。视觉只用 app.css 的变量，跟随皮肤。 */
+
+.us-pk {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: rgba(4, 7, 12, .58);
+  backdrop-filter: blur(2px);
+}
+
+.us-pk[hidden] { display: none; }
+
+.us-pk-box {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(72vh, 640px);
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .38);
+  overflow: hidden;
+}
+
+.us-pk-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.us-pk-head b { font-size: 13.5px; font-weight: 600; }
+
+.us-pk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.us-pk-path {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--txt);
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+}
+
+.us-pk-path:focus { outline: none; border-color: var(--accent); }
+
+.us-pk-filter {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--txt);
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+}
+
+.us-pk-list {
+  flex: 1;
+  min-height: 180px;
+  overflow: auto;
+  padding: 6px;
+  background: var(--bg2);
+}
+
+.us-pk-roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 6px 8px;
+}
+
+.us-pk-root {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-family: var(--mono);
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.us-pk-root:hover { border-color: var(--accent); }
+
+.us-pk-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.us-pk-row:hover { background: var(--hoverline); }
+.us-pk-row.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.us-pk-row .ico { width: 15px; text-align: center; color: var(--dim); }
+.us-pk-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.us-pk-row .sz { color: var(--dim2); font-family: var(--mono); font-size: 11.5px; }
+.us-pk-row .go { color: var(--dim); }
+
+.us-pk-empty,
+.us-pk-warn {
+  padding: 22px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.us-pk-warn { color: var(--warn); padding: 10px; text-align: left; }
+
+.us-pk-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.us-pk-sel { font-size: 12px; color: var(--dim); }
+.us-pk-sel b { color: var(--txt); }
+
+.us-pk-prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 14px;
+}
+
+.us-pk-prog .bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.us-pk-prog .bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width .18s linear;
+}
+
+.us-pk-prog .pct { font-family: var(--mono); font-size: 12px; color: var(--dim); min-width: 42px; text-align: right; }

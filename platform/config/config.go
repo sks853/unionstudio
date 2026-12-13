@@ -65,6 +65,29 @@ type UpdateConfig struct {
 	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
 }
 
+// AuthConfig 是控制台登录验证。默认关闭：能力在，但不启用。
+//
+// 密码只以「盐 + 迭代哈希」形式落盘，配置接口读出来时这两项一律打码，
+// 免得导出文件或浏览器里出现可被拖库的凭据。
+type AuthConfig struct {
+	Enabled    bool   `json:"enabled"`
+	User       string `json:"user,omitempty"`
+	PassHash   string `json:"pass_hash,omitempty"`
+	Salt       string `json:"salt,omitempty"`
+	SessionTTL int    `json:"session_ttl_sec,omitempty"` // 会话有效期，缺省 12 小时
+	// HasPass 只出现在接口回显里：告诉界面「已经设过密码」，
+	// 落盘时始终为空，避免把状态字段写进配置文件。
+	HasPass bool `json:"has_password,omitempty"`
+}
+
+// Mask 返回一份可安全下发的副本：清掉哈希与盐，只留「是否已设密码」。
+func (a AuthConfig) Mask() AuthConfig {
+	a.HasPass = a.PassHash != "" && a.Salt != ""
+	a.PassHash = ""
+	a.Salt = ""
+	return a
+}
+
 // Config 是落盘的完整配置。
 type Config struct {
 	// AdminListen 是控制台的地址。平台只有这一个监听：页面、/api、插件反代
@@ -72,6 +95,8 @@ type Config struct {
 	AdminListen string         `json:"admin_listen"`
 	Log         LogConfig      `json:"log"`
 	Download    DownloadConfig `json:"download"`
+	// Auth 是控制台登录验证，默认关闭。
+	Auth AuthConfig `json:"auth"`
 	// SharedDir 是所有实例共用的数据根，按插件 id 建子目录（<shared_dir>/<id>/）。
 	// 它是唯一不落在实例根下的目录：同一个插件在 A、B 两个实例里看到的是同一份数据，
 	// 这种"天生可见"不算串流。任何实例都不许删除它。
@@ -108,6 +133,9 @@ func DefaultSharedDir() string {
 	return filepath.Join(".unionstudio", "shared")
 }
 
+// DefaultSessionTTL 是登录会话的默认有效期。
+const DefaultSessionTTL = 12 * time.Hour
+
 // Default 返回一份空配置的默认值。
 func Default() *Config {
 	return &Config{
@@ -121,6 +149,10 @@ func Default() *Config {
 		Download: DownloadConfig{
 			Dir:      "downloads",
 			Parallel: 2,
+		},
+		Auth: AuthConfig{
+			Enabled:    false,
+			SessionTTL: int(DefaultSessionTTL / time.Second),
 		},
 		Plugins: []*PluginConfig{},
 		Update: UpdateConfig{
@@ -151,6 +183,10 @@ func ApplyDefaults(c *Config) {
 	if strings.TrimSpace(c.Update.Channel) == "" {
 		c.Update.Channel = "stable"
 	}
+	if c.Auth.SessionTTL <= 0 {
+		c.Auth.SessionTTL = int(DefaultSessionTTL / time.Second)
+	}
+	c.Auth.User = strings.TrimSpace(c.Auth.User)
 	if c.Update.CheckIntervalHours <= 0 {
 		c.Update.CheckIntervalHours = 24
 	}
@@ -189,6 +225,17 @@ func normalizePlugins(in []*PluginConfig) []*PluginConfig {
 func Validate(c *Config) error {
 	if err := validateAddr("admin_listen", c.AdminListen); err != nil {
 		return err
+	}
+	if c.Auth.Enabled {
+		if c.Auth.User == "" {
+			return errors.New("开启登录验证时 auth.user 不能为空")
+		}
+		if c.Auth.PassHash == "" || c.Auth.Salt == "" {
+			return errors.New("开启登录验证时必须先设置密码")
+		}
+		if c.Auth.SessionTTL < 60 || c.Auth.SessionTTL > 30*24*3600 {
+			return fmt.Errorf("auth.session_ttl_sec 必须在 60..%d 之间", 30*24*3600)
+		}
 	}
 	if c.Log.Enabled && strings.TrimSpace(c.Log.Dir) == "" {
 		return errors.New("开启日志时 log.dir 不能为空")

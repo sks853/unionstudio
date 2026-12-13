@@ -94,6 +94,10 @@ type Info struct {
 	// 原因原文（没有就由平台给一句默认话），直接显示，不折叠。
 	Protected     bool   `json:"protected"`
 	ProtectedNote string `json:"protected_note"`
+	// LicenseRequired 来自清单 license 段：为真表示这个插件需要有效授权码。
+	// 平台只做声明透传与拦截，授权判定在 license 包。
+	LicenseRequired bool     `json:"license_required"`
+	LicenseFeatures []string `json:"license_features,omitempty"`
 	// ProtocolVersion 是握手申报的业务协议版本（固定 1）。
 	ProtocolVersion int `json:"protocol_version"`
 	// Mode 是握手申报的形态，与清单 kind 一致：oneshot 或 service。
@@ -1231,6 +1235,10 @@ func (e *entry) info(now time.Time) Info {
 	}
 	if e.mode == "" && e.manifest != nil {
 		info.Mode = e.manifest.Kind
+	}
+	if e.manifest != nil {
+		info.LicenseRequired = e.manifest.License.Required
+		info.LicenseFeatures = append([]string{}, e.manifest.License.Features...)
 	}
 	if e.name == "" {
 		info.Name = e.id

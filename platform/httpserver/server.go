@@ -26,8 +26,10 @@ import (
 	"unionstudio/platform/config"
 	"unionstudio/platform/download"
 	"unionstudio/platform/host"
+	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
 	"unionstudio/platform/plugin"
+	"unionstudio/platform/session"
 	"unionstudio/platform/update"
 	"unionstudio/platform/web"
 )
@@ -81,6 +83,10 @@ type Deps struct {
 	Guard     *auth.Set
 	Compiled  []string
 	Renderer  *web.Renderer
+	// Licenses 是插件授权表；Sessions 是控制台登录会话。两者都可为 nil：
+	// 没有它们时对应能力整体不可用，其它接口照常工作。
+	Licenses  *license.Store
+	Sessions  *session.Manager
 	Modules   []Module
 	Info      Info
 	StartedAt time.Time
@@ -99,6 +105,8 @@ type Server struct {
 	upd       *update.Manager
 	guard     *auth.Set
 	compiled  []string
+	licenses  *license.Store
+	sessions  *session.Manager
 	renderer  *web.Renderer
 	modules   []Module
 	info      Info
@@ -133,6 +141,8 @@ func New(d Deps) *Server {
 		upd:       d.Updates,
 		guard:     d.Guard,
 		compiled:  d.Compiled,
+		licenses:  d.Licenses,
+		sessions:  d.Sessions,
 		renderer:  d.Renderer,
 		modules:   d.Modules,
 		info:      d.Info,
@@ -157,6 +167,19 @@ func (s *Server) SetStop(fn func()) { s.stop = fn }
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /assets/{name}", s.handleAsset)
+	// 基础能力：本机目录浏览与远端文件接收。
+	mux.HandleFunc("GET /api/fs", s.handleFS)
+	mux.HandleFunc("POST /api/fs/upload", s.handleFSUpload)
+	// 登录验证（默认关闭）与插件授权。
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("GET /api/auth", s.handleAuth)
+	mux.HandleFunc("POST /api/auth", s.handleAuthSave)
+	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.HandleFunc("GET /api/auth/me", s.handleMe)
+	mux.HandleFunc("GET /api/licenses", s.handleLicenses)
+	mux.HandleFunc("POST /api/licenses/{id}", s.handleLicenseSet)
+	mux.HandleFunc("DELETE /api/licenses/{id}", s.handleLicenseClear)
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
@@ -190,6 +213,10 @@ func (s *Server) AdminHandler() http.Handler {
 	// 根路径用精确匹配 {$}：写成 "GET /" 会与 "/plugin/" 这类通配前缀冲突。
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	s.mountModules(mux)
+	// 登录中间件放在最外层：页面、/api、插件反代都走同一套判断。
+	if s.sessions != nil {
+		return s.sessions.Wrap(mux)
+	}
 	return mux
 }
 
@@ -418,7 +445,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // ---------- 配置 ----------
 
 func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.st.Snapshot())
+	// 账号区块打码：配置接口是全量回写写法，凭据不该在浏览器里出现。
+	cfg := *s.st.Snapshot()
+	cfg.Auth = cfg.Auth.Mask()
+	writeJSON(w, http.StatusOK, cfg)
 }
 
 func (s *Server) handlePostConfig(w http.ResponseWriter, r *http.Request) {
@@ -427,6 +457,9 @@ func (s *Server) handlePostConfig(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
 		return
 	}
+	// 账号只能通过 /api/auth 改：整份保存时沿用磁盘上的值，
+	// 否则前端拿到的是打码副本，回写会把密码冲掉。
+	in.Auth = s.st.Snapshot().Auth
 	ignored := s.sanitizeProtected(&in)
 	if err := s.st.Replace(&in); err != nil {
 		writeErr(w, http.StatusBadRequest, "config_invalid", err.Error())
@@ -476,6 +509,9 @@ type exportMeta struct {
 }
 
 func (s *Server) handleExportConfig(w http.ResponseWriter, r *http.Request) {
+	// 导出文件会离开这台机器，凭据必须打码；导入时沿用本机已有密码。
+	cfg := *s.st.Snapshot()
+	cfg.Auth = cfg.Auth.Mask()
 	doc := exportDoc{
 		Export: exportMeta{
 			Product:    s.info.Name,
@@ -486,7 +522,7 @@ func (s *Server) handleExportConfig(w http.ResponseWriter, r *http.Request) {
 			Schema:     config.SchemaVersion,
 			ExportedAt: time.Now().Format(time.RFC3339),
 		},
-		Config: s.st.Snapshot(),
+		Config: &cfg,
 	}
 	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -524,6 +560,8 @@ func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	ignored := s.sanitizeProtected(doc.Config)
+	// 导入文件的账号段是打码的，沿用本机已有账号，避免导入把密码洗空。
+	doc.Config.Auth = s.st.Snapshot().Auth
 	if err := s.st.Replace(doc.Config); err != nil {
 		writeErr(w, http.StatusBadRequest, "config_invalid", err.Error())
 		return
@@ -742,6 +780,10 @@ func (s *Server) handlePluginConfig(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePluginOp(w http.ResponseWriter, r *http.Request) {
 	if !s.requirePlugins(w) {
+		return
+	}
+	// 自定义动作会把请求交给插件进程执行，属于"使用插件"，先过授权。
+	if !s.requireLicense(w, r.PathValue("id")) {
 		return
 	}
 	var body map[string]json.RawMessage

@@ -129,6 +129,13 @@ type UISection struct {
 	Layout string `json:"layout"`
 }
 
+// LicenseSpec 是清单的 license 段：声明这个插件是否收费、需要哪些能力。
+// 平台只负责判断「有没有有效授权」，具体校验结果在 license 包里算。
+type LicenseSpec struct {
+	Required bool     `json:"required"`
+	Features []string `json:"features,omitempty"`
+}
+
 // Manifest 是 plugin.json 解析并归一化之后的结果。
 type Manifest struct {
 	ID          string    `json:"id"`
@@ -147,6 +154,7 @@ type Manifest struct {
 	Capabilities []string     `json:"capabilities"`
 	Config       []Field      `json:"config"`
 	Service      *ServiceSpec `json:"service,omitempty"`
+	License      LicenseSpec  `json:"license,omitempty"`
 }
 
 // Timeout 返回单次调用超时。normalize 已经夹过区间，这里再兜一次底，

@@ -683,6 +683,7 @@
     var errorBox = document.getElementById('pl-error');
     var countPill = document.getElementById('pl-count');
     var items = [];
+    var lics = {};   // 插件 id → 授权状态（/api/licenses）
 
     function showError(msg) {
       errorBox.textContent = msg;
@@ -754,6 +755,20 @@
       meta.appendChild(el('span', 'mono', p.id));
       card.appendChild(meta);
 
+      // 授权状态只在「需要授权」或「已登记」时出现：免费插件不该多一行字。
+      var ls = lics[p.id];
+      var needLic = !!p.license_required || !!(ls && (ls.required || ls.kind !== 'free'));
+      if (needLic && ls) {
+        var lrow = el('div', 'pmeta');
+        var kindTxt = ls.kind === 'paid' ? t('pl.license.paid')
+          : (ls.kind === 'trial' ? t('pl.license.trial') : t('pl.license.free'));
+        lrow.appendChild(el('span', 'tag', kindTxt));
+        lrow.appendChild(el('span', 'pill' + (ls.authorized ? '' : ' bad'),
+          ls.authorized ? t('pl.license.ok') : t('pl.license.missing')));
+        if (ls.expires) lrow.appendChild(el('span', 'dim', t('pl.license.expires') + ' ' + ls.expires));
+        card.appendChild(lrow);
+      }
+
       // 挂载入口：只列真实可点的地址。挂载一律在控制台上，不区分对外可见性。
       var chips = el('div', 'pchips');
       var added = {};
@@ -790,6 +805,8 @@
 
       var act = el('div', 'pacts');
       act.appendChild(actionBtn(t('plugins.act.config'), 'config', p.id));
+      // 需要授权的插件才给入口；免费插件不为了「可能有」而占一个按钮。
+      if (needLic) act.appendChild(actionBtn(t('pl.license.action'), 'license', p.id));
 
       // 服务型插件用页面入口操作，不提供「试跑」；启动/停止按当前状态二选一。
       if (p.kind === 'service') {
@@ -821,7 +838,9 @@
       return [
         p.id, p.name, p.version || '', p.enabled, p.loaded, p.kind, p.entry || '', p.protocol_version || 0,
         p.protected, p.error || '', p.offline || '', p.offline_msg || '',
-        (p.capable || []).join(','), mounts, svc
+        (p.capable || []).join(','), mounts, svc,
+        p.license_required || '',
+        lics[p.id] ? [lics[p.id].kind, lics[p.id].authorized, lics[p.id].expires, lics[p.id].reason].join('|') : ''
       ].join('~');
     }
 
@@ -845,10 +864,76 @@
       try {
         var data = await api('/api/plugins');
         hideError();
+        // 授权表与插件表一起取：分两次请求会出现「有插件没状态」的中间态。
+        try {
+          var l = await api('/api/licenses');
+          lics = {};
+          ((l && l.items) || []).forEach(function (it) { lics[it.id] = it; });
+        } catch (_) { /* 授权模块不可用时按免费处理 */ }
         renderRows((data && data.items) || []);
       } catch (e) {
         showError(e.message);
       }
+    }
+
+    // 授权码：一个输入框 + 清除。校验在后端，前端不做格式判断，
+    // 免得以后换发码规则时界面还得跟着改。
+    function openLicense(id) {
+      var cur = lics[id] || {};
+      var dlg = openModal({ title: t('pl.license.enter') });
+      var body = dlg.querySelector('.modal-body');
+      var actions = dlg.querySelector('.modal-actions');
+      var label = el('label');
+      label.appendChild(el('span', '', id));
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'US-XXXX-XXXX-XXXX-XXXX';
+      input.value = cur.key || '';
+      label.appendChild(input);
+      body.appendChild(label);
+      var errBox = el('div', 'field-error');
+      body.appendChild(errBox);
+
+      var saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'primary';
+      saveBtn.textContent = t('common.save');
+      saveBtn.addEventListener('click', async function () {
+        var v = input.value.trim();
+        if (!v) { errBox.textContent = t('common.required'); return; }
+        try {
+          await api('/api/licenses/' + encodeURIComponent(id), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: v })
+          });
+          closeModal();
+          refresh();
+        } catch (e) { errBox.textContent = e.message; }
+      });
+
+      if (cur.key) {
+        var clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'mini danger';
+        clearBtn.textContent = t('pl.license.clear');
+        clearBtn.addEventListener('click', async function () {
+          try {
+            await api('/api/licenses/' + encodeURIComponent(id), { method: 'DELETE' });
+            closeModal();
+            refresh();
+          } catch (e) { errBox.textContent = e.message; }
+        });
+        actions.appendChild(clearBtn);
+      }
+
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'mini ghost';
+      cancelBtn.textContent = t('common.cancel');
+      cancelBtn.addEventListener('click', closeModal);
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
     }
 
     list.addEventListener('click', async function (e) {
@@ -863,6 +948,7 @@
       try {
         if (act === 'config') return openConfig(p);
         if (act === 'run') return openRun(p);
+        if (act === 'license') return openLicense(id);
         if (act === 'start' || act === 'stop' || act === 'restart') {
           await api('/api/plugins/' + encodeURIComponent(id) + '/service', {
             method: 'POST',
@@ -1151,6 +1237,44 @@
         fillForm(cfg);
         hideError();
       } catch (e) { showError(e.message); }
+      await loadAuth();
+    }
+
+    // 访问控制：账号不走 /api/config（那边是整份回写，凭据会被冲掉）。
+    async function loadAuth() {
+      if (!document.getElementById('st-auth-enabled')) return;
+      try {
+        var a = await api('/api/auth');
+        setChecked('st-auth-enabled', !!a.enabled);
+        setValue('st-auth-user', a.user || '');
+        setValue('st-auth-ttl', Math.round((a.session_ttl_sec || 0) / 60) || 720);
+        var pass = document.getElementById('st-auth-pass');
+        pass.value = '';
+        pass.placeholder = a.has_password ? t('settings.auth.pass_set') : '';
+        setText('st-auth-state', a.enabled ? t('settings.auth.on') : t('settings.auth.off'));
+      } catch (_) { /* 登录模块缺失时整块静默：能力不在，不该在界面上留个红条 */ }
+    }
+
+    var saveAuthBtn = document.getElementById('st-save-auth');
+    if (saveAuthBtn) {
+      saveAuthBtn.addEventListener('click', async function () {
+        var body = {
+          enabled: document.getElementById('st-auth-enabled').checked,
+          user: document.getElementById('st-auth-user').value.trim(),
+          session_ttl_sec: Math.max(1, num('st-auth-ttl', 720)) * 60
+        };
+        var pass = document.getElementById('st-auth-pass').value;
+        if (pass) body.password = pass;
+        try {
+          await api('/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          });
+          hideError();
+          await loadAuth();
+        } catch (e) { showError(e.message); }
+      });
     }
 
     // 以加载到的配置为基线，只覆盖改动的段落；其余段落原样带回。
@@ -1219,7 +1343,25 @@
       var input = document.createElement('input');
       input.type = 'text';
       input.value = current || '';
-      label.appendChild(input);
+      if (kind !== 'admin' && window.USPicker) {
+        // 目录不靠手打：平台自带本机目录选择器，选中即回填。
+        var row = el('div', 'btnrow');
+        row.style.justifyContent = 'space-between';
+        row.style.gap = '10px';
+        row.appendChild(input);
+        var browse = document.createElement('button');
+        browse.type = 'button';
+        browse.className = 'mini ghost';
+        browse.textContent = t('settings.browse');
+        browse.addEventListener('click', async function () {
+          var r = await window.USPicker.pickDir({ title: labels[kind], start: input.value.trim() });
+          if (r && r.paths && r.paths.length) input.value = r.paths[0];
+        });
+        row.appendChild(browse);
+        label.appendChild(row);
+      } else {
+        label.appendChild(input);
+      }
       body.appendChild(label);
 
       if (kind !== 'admin') {

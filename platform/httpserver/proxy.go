@@ -64,8 +64,15 @@ func (s *Server) handlePluginService(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
 		return
 	}
+	action := strings.ToLower(strings.TrimSpace(body.Action))
+	// 启动/重启要先过授权：未授权的付费插件不该被拉起来。
+	if action == "start" || action == "restart" {
+		if !s.requireLicense(w, id) {
+			return
+		}
+	}
 	var err error
-	switch strings.ToLower(strings.TrimSpace(body.Action)) {
+	switch action {
 	case "start":
 		err = s.pm.StartService(id)
 	case "stop":
@@ -100,6 +107,10 @@ func (s *Server) handlePluginProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	if id == "" {
 		writeErr(w, http.StatusNotFound, "not_found", "缺少插件 id：/plugin/<id>/")
+		return
+	}
+	// 反代是插件对外的实际入口，未授权就不放行。
+	if !s.requireLicense(w, id) {
 		return
 	}
 	port := s.pluginHTTPPort(id)
