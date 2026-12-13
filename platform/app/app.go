@@ -489,11 +489,13 @@ func (a *App) Run() error {
 	}
 	// 启动事件记一条通知：通知列表因此有时间线起点，也能看出这是第几次重启后的会话。
 	a.post(notify.In{
-		Level:  notify.LevelInfo,
+		Level: notify.LevelInfo,
 		Source: "app",
-		Title:  "平台已启动",
-		Body:   fmt.Sprintf("v%s · %s", a.opts.Version, a.admin.Addr()),
-		Fields: map[string]string{"version": a.opts.Version, "addr": a.admin.Addr()},
+		Title: "平台已启动",
+		Key:   "notify.started",
+		// 正文只放这一条的可变数据；版本与地址不再另给 Fields，否则
+		// 界面上同一句话会出现两遍。
+		Body: fmt.Sprintf("v%s · %s", a.opts.Version, a.admin.Addr()),
 	})
 
 	<-ctx.Done()

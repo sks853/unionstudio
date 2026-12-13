@@ -180,7 +180,8 @@
     "notify.just_now": "刚刚",
     "notify.minutes_ago": "{n} 分钟前",
     "notify.today": "今天 {time}",
-    "notify.yesterday": "昨天 {time}"
+    "notify.yesterday": "昨天 {time}",
+    "notify.started": "平台已启动"
   },
   "en": {
     "app.tagline": "Console",
@@ -363,7 +364,8 @@
     "notify.just_now": "just now",
     "notify.minutes_ago": "{n} min ago",
     "notify.today": "today {time}",
-    "notify.yesterday": "yesterday {time}"
+    "notify.yesterday": "yesterday {time}",
+    "notify.started": "Platform started"
   },
   "ru": {
     "app.tagline": "Консоль",
@@ -546,7 +548,8 @@
     "notify.just_now": "только что",
     "notify.minutes_ago": "{n} мин назад",
     "notify.today": "сегодня {time}",
-    "notify.yesterday": "вчера {time}"
+    "notify.yesterday": "вчера {time}",
+    "notify.started": "Платформа запущена"
   },
   "fr": {
     "app.tagline": "Console",
@@ -729,7 +732,8 @@
     "notify.just_now": "à l'instant",
     "notify.minutes_ago": "il y a {n} min",
     "notify.today": "aujourd'hui {time}",
-    "notify.yesterday": "hier {time}"
+    "notify.yesterday": "hier {time}",
+    "notify.started": "Plateforme démarrée"
   },
   "de": {
     "app.tagline": "Konsole",
@@ -912,7 +916,8 @@
     "notify.just_now": "gerade eben",
     "notify.minutes_ago": "vor {n} Min.",
     "notify.today": "heute {time}",
-    "notify.yesterday": "gestern {time}"
+    "notify.yesterday": "gestern {time}",
+    "notify.started": "Plattform gestartet"
   },
   "ja": {
     "app.tagline": "コンソール",
@@ -1095,7 +1100,8 @@
     "notify.just_now": "たった今",
     "notify.minutes_ago": "{n} 分前",
     "notify.today": "今日 {time}",
-    "notify.yesterday": "昨日 {time}"
+    "notify.yesterday": "昨日 {time}",
+    "notify.started": "プラットフォーム起動"
   },
   "ko": {
     "app.tagline": "콘솔",
@@ -1278,6 +1284,7 @@
     "notify.just_now": "방금",
     "notify.minutes_ago": "{n}분 전",
     "notify.today": "오늘 {time}",
-    "notify.yesterday": "어제 {time}"
+    "notify.yesterday": "어제 {time}",
+    "notify.started": "플랫폼 시작됨"
   }
 }

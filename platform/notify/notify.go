@@ -37,6 +37,9 @@ type Item struct {
 	Level  string            `json:"level"`
 	Source string            `json:"source"`
 	Title  string            `json:"title"`
+	// Key 是标题的 i18n 键。有它时界面按当前语言显示标题，Title 只作为
+	// 落盘文件里给人看的兜底；旧记录没有这个字段，仍直接显示 Title。
+	Key    string            `json:"key,omitempty"`
 	Body   string            `json:"body,omitempty"`
 	Link   string            `json:"link,omitempty"`
 	Fields map[string]string `json:"fields,omitempty"`
@@ -49,6 +52,7 @@ type In struct {
 	Level  string
 	Source string
 	Title  string
+	Key    string
 	Body   string
 	Link   string
 	Fields map[string]string
@@ -131,6 +135,7 @@ func (m *Manager) Publish(in In) Item {
 		Level:  normalizeLevel(in.Level),
 		Source: strings.TrimSpace(in.Source),
 		Title:  strings.TrimSpace(in.Title),
+		Key:    strings.TrimSpace(in.Key),
 		Body:   strings.TrimSpace(in.Body),
 		Link:   strings.TrimSpace(in.Link),
 		Fields: in.Fields,

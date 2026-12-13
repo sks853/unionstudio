@@ -679,7 +679,13 @@
       var row = el('div', 'nt-item' + (it.read ? '' : ' unread') + ' lv-' + (it.level || 'info'));
       row.appendChild(el('span', 'nt-dot', ''));
       var box = el('div', 'nt-main');
-      var head = el('div', 'nt-title', it.title || '');
+      // 通知标题带 i18n 键时按当前语言显示；旧记录没有键，直接用原文。
+      var titleText = it.title || '';
+      if (it.key) {
+        var tk = t(it.key);
+        if (tk && tk !== it.key) titleText = tk;
+      }
+      var head = el('div', 'nt-title', titleText);
       head.appendChild(el('span', 'nt-time', fmtNoticeTime(it.time)));
       box.appendChild(head);
       if (it.body) box.appendChild(el('div', 'nt-text', it.body));
