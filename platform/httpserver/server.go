@@ -349,6 +349,32 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	s.handlePage(w, r)
 }
 
+// landingNav 在首页指向插件时，给侧栏补一个回得去的入口。
+// 插件没在跑就不加：点过去只会得到 502。
+func (s *Server) landingNav(lang string) []web.NavItem {
+	id, ok := landingPlugin(strings.TrimSpace(s.info.Landing))
+	if !ok || s.pluginHTTPPort(id) == 0 {
+		return nil
+	}
+	label := ""
+	if mf, ok := s.pm.Manifest(id); ok && mf != nil {
+		label = strings.TrimSpace(mf.Name)
+	}
+	key := ""
+	if label == "" {
+		label = s.renderer.T(lang, "nav.gateway")
+		if label == "nav.gateway" {
+			label = id
+		} else {
+			key = "nav.gateway"
+		}
+	}
+	return []web.NavItem{{
+		ID: web.PageGateway, Href: "/plugin/" + id + "/",
+		Label: label, Icon: "⇄", I18nKey: key,
+	}}
+}
+
 // landingPlugin 从 "/plugin/<id>/..." 里取出插件 id。
 func landingPlugin(p string) (string, bool) {
 	rest, ok := strings.CutPrefix(p, "/plugin/")
@@ -390,6 +416,8 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		Version: s.info.Version,
 		Title:   title,
 		Data:    data,
+		// 首页指向插件时，侧栏补一个回得去的入口。
+		ExtraNav: s.landingNav(lang),
 	}); err != nil {
 		// 渲染失败已经写了头部，只能把原因打进正文并记日志。
 		s.logger.Printf("[页面] %v", err)

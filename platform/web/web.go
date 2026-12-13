@@ -30,6 +30,8 @@ const (
 	PageLogs     = "logs"
 	PagePlugins  = "plugins"
 	PageSettings = "settings"
+	// PageGateway 不是内核页面，只用来给「首页指向插件」时侧栏那个入口配图标。
+	PageGateway = "gateway"
 )
 
 // Page 是一个可注册的页面。
@@ -119,6 +121,9 @@ type Request struct {
 	Data any
 	// HideDownloads 给没有下载能力的产物用：壳子连入口带浮层都不渲染。
 	HideDownloads bool
+	// ExtraNav 是产品额外要挂进侧栏的入口（组合产品把首页指到插件页，
+	// 侧栏就得有回去的入口，否则从控制台进得去、出不来）。
+	ExtraNav []NavItem
 }
 
 // Renderer 持有已解析的模板与字典，构造一次复用到底。
@@ -388,6 +393,19 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		return fmt.Errorf("序列化字典失败: %w", err)
 	}
 	sub, subKey := r.subtitle(req.Lang, req.PageID)
+	nav := r.nav(req.PageID, req.Lang)
+	if len(req.ExtraNav) > 0 {
+		// 额外入口紧跟概览后面：它是产品自己的主界面，不该沉到最末。
+		at := 1
+		if len(nav) < at {
+			at = len(nav)
+		}
+		merged := make([]NavItem, 0, len(nav)+len(req.ExtraNav))
+		merged = append(merged, nav[:at]...)
+		merged = append(merged, req.ExtraNav...)
+		merged = append(merged, nav[at:]...)
+		nav = merged
+	}
 	view := View{
 		Title:         req.Title,
 		PageID:        req.PageID,
@@ -396,7 +414,7 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		Product:       req.Product,
 		Version:       req.Version,
 		Lang:          req.Lang,
-		Nav:           r.nav(req.PageID, req.Lang),
+		Nav:           nav,
 		Styles:        append([]string(nil), r.styles...),
 		Scripts:       append([]string(nil), r.scripts...),
 		ShowDownloads: !req.HideDownloads,
@@ -470,6 +488,8 @@ func pageIcon(id string) string {
 		return "▤"
 	case PageSettings:
 		return "⚙"
+	case PageGateway:
+		return "⇄"
 	default:
 		return "•"
 	}

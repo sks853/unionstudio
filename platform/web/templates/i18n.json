@@ -1,9 +1,10 @@
 {
   "zh": {
-    "app.tagline": "平台骨架",
+    "app.tagline": "控制台",
     "nav.overview": "面板",
     "nav.logs": "日志",
     "nav.plugins": "插件",
+    "nav.gateway": "网关",
     "nav.settings": "设置",
 
     "page.overview.sub": "插件与下载的总体状态",
@@ -181,10 +182,11 @@
     "notify.yesterday": "昨天 {time}"
   },
   "en": {
-    "app.tagline": "Platform core",
+    "app.tagline": "Console",
     "nav.overview": "Panel",
     "nav.logs": "Logs",
     "nav.plugins": "Plugins",
+    "nav.gateway": "Gateway",
     "nav.settings": "Settings",
 
     "page.overview.sub": "Plugins and downloads at a glance",
@@ -362,10 +364,11 @@
     "notify.yesterday": "yesterday {time}"
   },
   "ru": {
-    "app.tagline": "Ядро платформы",
+    "app.tagline": "Консоль",
     "nav.overview": "Панель",
     "nav.logs": "Журнал",
     "nav.plugins": "Плагины",
+    "nav.gateway": "Шлюз",
     "nav.settings": "Настройки",
 
     "page.overview.sub": "Плагины и загрузки",
@@ -543,10 +546,11 @@
     "notify.yesterday": "вчера {time}"
   },
   "fr": {
-    "app.tagline": "Cœur de plateforme",
+    "app.tagline": "Console",
     "nav.overview": "Panneau",
     "nav.logs": "Journaux",
     "nav.plugins": "Plugins",
+    "nav.gateway": "Gateway",
     "nav.settings": "Réglages",
 
     "page.overview.sub": "Plugins et téléchargements",
@@ -724,10 +728,11 @@
     "notify.yesterday": "hier {time}"
   },
   "de": {
-    "app.tagline": "Plattformkern",
+    "app.tagline": "Konsole",
     "nav.overview": "Panel",
     "nav.logs": "Protokolle",
     "nav.plugins": "Plugins",
+    "nav.gateway": "Gateway",
     "nav.settings": "Einstellungen",
 
     "page.overview.sub": "Plugins und Downloads",
@@ -905,10 +910,11 @@
     "notify.yesterday": "gestern {time}"
   },
   "ja": {
-    "app.tagline": "プラットフォーム基盤",
+    "app.tagline": "コンソール",
     "nav.overview": "パネル",
     "nav.logs": "ログ",
     "nav.plugins": "プラグイン",
+    "nav.gateway": "ゲートウェイ",
     "nav.settings": "設定",
 
     "page.overview.sub": "プラグインとダウンロード",
@@ -1086,10 +1092,11 @@
     "notify.yesterday": "昨日 {time}"
   },
   "ko": {
-    "app.tagline": "플랫폼 코어",
+    "app.tagline": "콘솔",
     "nav.overview": "패널",
     "nav.logs": "로그",
     "nav.plugins": "플러그인",
+    "nav.gateway": "게이트웨이",
     "nav.settings": "설정",
 
     "page.overview.sub": "플러그인과 다운로드",
