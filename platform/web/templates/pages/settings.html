@@ -1,53 +1,12 @@
+{{- /*
+  平台唯一的设置页：区块与字段全部来自产品给的 schema（web.SettingsPage）。
+  产品不再自带设置页模板；差异只体现在数据与保存回调上。
+*/ -}}
 <div class="banner" id="st-error" role="alert" hidden></div>
-
-<div class="panels" id="page-settings">
+{{with .Data}}
+<div class="panels" id="page-settings" data-save-url="{{.URL}}">
   <div class="pcol">
-    <section>
-      <h2><span class="title" data-i18n="settings.console_section"></span><span class="spacer mono" id="st-admin">-</span></h2>
-      <div class="formv">
-        <div class="btnrow">
-          <button class="ghost" data-edit="admin" data-i18n="settings.edit_console"></button>
-          <button class="ghost" id="st-export" data-i18n="settings.export"></button>
-          <button class="ghost" id="st-import" data-i18n="settings.import"></button>
-          <input type="file" id="st-import-file" accept=".json,application/json" hidden>
-        </div>
-        <div class="btnrow">
-          <button class="ghost" id="st-restart" data-i18n="settings.restart"></button>
-          <button class="godanger" id="st-stop" data-i18n="settings.stop"></button>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2><span class="title" data-i18n="settings.access"></span><span class="spacer" id="st-auth-state"></span></h2>
-      <div class="formv">
-        <div>
-          <label class="sw">
-            <input type="checkbox" id="st-auth-enabled">
-            <span class="track"><i></i></span>
-            <span class="swtxt" data-i18n="settings.auth.enabled"></span>
-          </label>
-        </div>
-        <div class="grid2">
-          <div>
-            <label data-i18n="settings.auth.user"></label>
-            <input id="st-auth-user" autocomplete="username">
-          </div>
-          <div>
-            <label data-i18n="settings.auth.pass"></label>
-            <input id="st-auth-pass" type="password" autocomplete="new-password" placeholder="">
-          </div>
-        </div>
-        <div class="grid2">
-          <div>
-            <label data-i18n="settings.auth.ttl"></label>
-            <input id="st-auth-ttl" type="number" min="1" step="1">
-          </div>
-          <div></div>
-        </div>
-      </div>
-    </section>
-
+    {{range .Left}}{{template "set.section" .}}{{end}}
     <section>
       <h2><span class="title" data-i18n="settings.appearance"></span></h2>
       <div class="formv">
@@ -61,74 +20,101 @@
         </div>
       </div>
     </section>
-
     <section>
       <h2><span class="title" data-i18n="settings.language"></span></h2>
       <div class="formv">
-        <div>
-          <select id="st-lang"></select>
-        </div>
+        <div><select id="st-lang"></select></div>
       </div>
     </section>
   </div>
-
   <div class="pcol">
-    <section>
-      <h2><span class="title" data-i18n="settings.log_section"></span><span class="spacer" id="st-log-state"></span></h2>
-      <div class="formv">
-        <div>
-          <label class="sw">
-            <input type="checkbox" id="st-log-enabled">
-            <span class="track"><i></i></span>
-            <span class="swtxt" data-i18n="settings.log.enabled"></span>
-          </label>
-        </div>
-        <div>
-          <label data-i18n="settings.log.dir"></label>
-          <div class="btnrow" style="justify-content:space-between;gap:10px">
-            <span class="mono" id="st-log-root" style="word-break:break-all">-</span>
-            <button class="mini ghost" data-edit="logdir" data-i18n="settings.edit"></button>
-          </div>
-        </div>
-        <div class="grid2">
-          <div>
-            <label data-i18n="settings.log.level"></label>
-            <select id="st-log-level">
-              <option value="debug" data-i18n="settings.log.level_debug"></option>
-              <option value="info" data-i18n="settings.log.level_info"></option>
-              <option value="warn" data-i18n="settings.log.level_warn"></option>
-              <option value="error" data-i18n="settings.log.level_error"></option>
-            </select>
-          </div>
-          <div></div>
-        </div>
-        <div class="grid2">
-          <div>
-            <label data-i18n="settings.log.max_size_mb"></label>
-            <input id="st-log-size" type="number" min="0" step="1">
-          </div>
-          <div>
-            <label data-i18n="settings.log.keep_days"></label>
-            <input id="st-log-days" type="number" min="0" step="1">
-          </div>
-        </div>
-        <div class="btnrow" style="justify-content:flex-start">
-          <button class="ghost" id="st-open-logs" data-i18n="logs.open"></button>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2><span class="title" data-i18n="settings.dl_section"></span></h2>
-      <div class="formv">
-        <div>
-          <label data-i18n="settings.dl.dir"></label>
-          <div class="btnrow" style="justify-content:space-between;gap:10px">
-            <span class="mono" id="st-dl-root" style="word-break:break-all">-</span>
-            <button class="mini ghost" data-edit="dldir" data-i18n="settings.edit"></button>
-          </div>
-        </div>
-      </div>
-    </section>
+    {{range .Right}}{{template "set.section" .}}{{end}}
   </div>
 </div>
+{{end}}
+
+{{define "set.section"}}
+<section data-sec="{{.ID}}">
+  <h2><span class="title" data-i18n="{{.TitleKey}}"></span></h2>
+  <div class="formv">
+    {{range .Views}}{{template "set.field" .}}{{end}}
+    {{if .Actions}}
+    <div class="btnrow" style="justify-content:flex-start;flex-wrap:wrap">
+      {{range .Actions}}{{template "set.action" .}}{{end}}
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{define "set.field"}}
+{{if eq .Kind "switch"}}{{template "set.switch" .}}
+{{else if eq .Kind "select"}}{{template "set.select" .}}
+{{else if eq .Kind "password"}}{{template "set.password" .}}
+{{else if eq .Kind "path"}}{{template "set.path" .}}
+{{else}}{{template "set.input" .}}{{end}}
+{{end}}
+
+{{define "set.switch"}}
+<div>
+  <label class="sw">
+    <input type="checkbox" data-kind="switch" data-sec="{{.Section}}" data-key="{{.Key}}"{{if .Checked}} checked{{end}}>
+    <span class="track"><i></i></span>
+    <span class="swtxt" data-i18n="{{.LabelKey}}"></span>
+  </label>
+  {{if .HintKey}}<div class="hint" data-i18n="{{.HintKey}}"></div>{{end}}
+</div>
+{{end}}
+
+{{define "set.select"}}
+<div>
+  <label data-i18n="{{.LabelKey}}"></label>
+  <select data-kind="select" data-sec="{{.Section}}" data-key="{{.Key}}">
+    {{range .Options}}
+    <option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}} data-i18n="{{.LabelKey}}"></option>
+    {{end}}
+  </select>
+</div>
+{{end}}
+
+{{define "set.input"}}
+<div>
+  <label data-i18n="{{.LabelKey}}"></label>
+  <input {{if eq .Kind "number"}}type="number"{{else}}type="text"{{end}}
+    data-kind="{{.Kind}}" data-sec="{{.Section}}" data-key="{{.Key}}" value="{{.Value}}"
+    {{if .Min}}min="{{.Min}}"{{end}}{{if .Max}}max="{{.Max}}"{{end}}{{if .Step}}step="{{.Step}}"{{end}}
+    {{if .HintKey}}data-i18n-title="{{.HintKey}}" title="{{.HintKey}}"{{end}}>
+</div>
+{{end}}
+
+{{define "set.password"}}
+<div>
+  <label data-i18n="{{.LabelKey}}"></label>
+  <input type="password" autocomplete="new-password"
+    data-kind="password" data-sec="{{.Section}}" data-key="{{.Key}}"
+    data-has-value="{{if .HasValue}}true{{else}}false{{end}}" data-min="6"
+    {{if .HasValue}}data-i18n-ph="{{.HintKey}}" placeholder="{{.HintKey}}"{{end}}>
+</div>
+{{end}}
+
+{{define "set.path"}}
+<div>
+  <label data-i18n="{{.LabelKey}}"></label>
+  <div class="btnrow" style="justify-content:space-between;gap:10px">
+    <input type="text" class="mono" style="flex:1;min-width:0;word-break:break-all"
+      data-kind="path" data-sec="{{.Section}}" data-key="{{.Key}}" value="{{.Value}}">
+    <button type="button" class="mini ghost" data-browse="1" data-i18n="settings.browse"></button>
+  </div>
+  <div class="hint" data-i18n="settings.path_scope"></div>
+</div>
+{{end}}
+
+{{define "set.action"}}
+<button type="button" class="{{.Style}}"
+  data-action-url="{{.URL}}"
+  data-action-method="{{if .Method}}{{.Method}}{{else}}POST{{end}}"
+  {{if .ConfirmKey}}data-confirm="{{.ConfirmKey}}"{{end}}
+  {{if .Import}}data-import="1"{{end}}
+  {{if .Navigate}}data-navigate="1"{{end}}
+  data-i18n="{{.LabelKey}}"></button>
+{{end}}

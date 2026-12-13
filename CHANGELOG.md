@@ -14,6 +14,24 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+这一版把设置页收成「一页实现」：页面只在 platform/web，产品只声明数据与保存端点。
+
+### 变更
+
+- `platform/web` 新增 schema 驱动的设置页：`SettingsPage` / `Section` / `Field`（text、number、switch、select、password、path、action），`MountSettings` 提供 `POST /api/settings`，产品只给 `Sections`、`Save` 与 `SaveURL`。页面 HTML、布局、「改动即保存」的交互（开关/下拉立即提交、文本/数字失焦后 400ms 防抖、密码 ≥6 位才提交且成功后清空、无已存密码时不提交启用、目录选择器选中即存）都只有这一份。
+- `platform/logx` 新增 `Mount`：`GET /api/logs`、`POST /api/logs/clear` 从 httpserver 抽出，装配了日志管理器的产品一行接入。
+- `platform/notify` 新增 `Mount`：五个 `/api/notifications*` 端点同样抽出，路由实现不再复制。
+- US 设置页改为 schema 声明：平台（控制台地址 + 导出/导入/重启/停止）、访问控制（开关/用户名/密码/会话时长）、日志（开关/目录/级别/单文件上限/保留天数 + 查看日志入口）、下载（目录）。`/api/config` 与 `/api/auth` 保留，写入规则与设置页共用同一份实现。
+- 日志页补一行说明：本页是平台运行日志，请求级日志在各产品设置里单独配置；新增 `logs.note_runtime`。
+- 词条：新增 `settings.auth.weak`、`settings.import_confirm`、`settings.log.size_hint`、`settings.log.days_hint`，删除已无引用的 `settings.edit`、`settings.modal_console`、`settings.auth.on`、`settings.auth.off`，七语言同步。
+
+### 保持不变
+
+- 重启/停止、导入/导出、插件「重新扫描」「安装」、日志「清空」仍是动作按钮，语义与确认规则不变。
+- 登录与密码、监听切换、受保护插件的行为未回退。
+
 ## [0.6.0] - 2026-12-13
 
 这一版收掉控制台里的「刷新」「保存」按钮：日志自己刷，设置改完即存。

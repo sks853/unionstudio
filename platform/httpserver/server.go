@@ -193,13 +193,12 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("DELETE /api/licenses/{id}", s.handleLicenseClear)
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
-	mux.HandleFunc("GET /api/logs", s.handleLogs)
-	mux.HandleFunc("POST /api/logs/clear", s.handleLogsClear)
-	mux.HandleFunc("GET /api/notifications", s.handleNotifications)
-	mux.HandleFunc("POST /api/notifications/read", s.handleNotificationsReadAll)
-	mux.HandleFunc("POST /api/notifications/{id}/read", s.handleNotificationRead)
-	mux.HandleFunc("DELETE /api/notifications/{id}", s.handleNotificationRemove)
-	mux.HandleFunc("POST /api/notifications/clear", s.handleNotificationsClear)
+	// 运行日志与通知中心：接口实现在各自的能力包里，这里只挂载，
+	// 产品（USN 等）用同样一行就能获得同一套端点。
+	logx.Mount(mux, s.logs)
+	notify.Mount(mux, s.notes)
+	// 设置页的保存端点同样来自平台：挂载时只取 Save 与 SaveURL，字段值每次渲染时现组。
+	web.MountSettings(mux, s.settingsPage())
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("POST /api/config", s.handlePostConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
@@ -339,12 +338,18 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	// 页面数据只有设置页需要：字段与当前值都由产品声明，平台负责画。
+	var data any
+	if id == web.PageSettings {
+		data = s.settingsPage()
+	}
 	if err := s.renderer.Render(w, web.Request{
 		PageID:  id,
 		Lang:    lang,
 		Product: s.info.Name,
 		Version: s.info.Version,
 		Title:   title,
+		Data:    data,
 	}); err != nil {
 		// 渲染失败已经写了头部，只能把原因打进正文并记日志。
 		s.logger.Printf("[页面] %v", err)

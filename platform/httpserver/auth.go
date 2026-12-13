@@ -53,32 +53,24 @@ func (s *Server) handleAuthSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg := *s.st.Snapshot()
-	cfg.Auth.Enabled = in.Enabled
-	if u := strings.TrimSpace(in.User); u != "" {
-		cfg.Auth.User = u
+	changes := map[string]any{
+		"enabled":         in.Enabled,
+		"user":            in.User,
+		"session_ttl_min": in.SessionTTL / 60,
 	}
-	if in.SessionTTL > 0 {
-		cfg.Auth.SessionTTL = in.SessionTTL
+	if in.Password != "" {
+		changes["password"] = in.Password
 	}
-	if pw := in.Password; pw != "" {
-		if len(pw) < 6 {
-			writeErr(w, http.StatusBadRequest, "weak_password", "密码至少 6 位")
-			return
+	// 写入规则与设置页共用一份实现，避免两个入口对「空密码/短密码」给出不同结论。
+	if err := s.saveAuthChanges(changes); err != nil {
+		code := http.StatusBadRequest
+		kind := "config_invalid"
+		if err.Error() == "密码至少 6 位" {
+			kind = "weak_password"
 		}
-		salt, err := session.NewSalt()
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "salt_failed", err.Error())
-			return
-		}
-		cfg.Auth.Salt = salt
-		cfg.Auth.PassHash = session.HashPassword(pw, salt)
-	}
-	if err := s.st.Replace(&cfg); err != nil {
-		writeErr(w, http.StatusBadRequest, "config_invalid", err.Error())
+		writeErr(w, code, kind, err.Error())
 		return
 	}
-	s.applyAuth(cfg.Auth)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "auth": s.authView()})
 }
 
