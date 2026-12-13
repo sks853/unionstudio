@@ -87,13 +87,13 @@ type View struct {
 	PageID      string
 	Subtitle    string
 	SubtitleKey string // 空表示文案已经定稿，壳子不要挂 data-i18n
-	Product  string
-	Version  string
-	Lang     string
-	Nav      []NavItem
+	Product     string
+	Version     string
+	Lang        string
+	Nav         []NavItem
 	// Styles / Scripts 是产品注册的附加资源，按注册顺序注入壳子。
 	// 壳子自己只有一份 app.css + app.js，产品需要业务脚本时不该另起一套壳。
-	Styles []string
+	Styles  []string
 	Scripts []string
 	// ShowDownloads 决定左下角的下载入口在不在：没有下载能力的产物不该显示它。
 	ShowDownloads bool
@@ -128,13 +128,13 @@ type Request struct {
 
 // Renderer 持有已解析的模板与字典，构造一次复用到底。
 type Renderer struct {
-	shell  *htmltmpl.Template
-	pages  map[string]*htmltmpl.Template
-	metas  []Page
-	dict   map[string]map[string]string
-	langs  []string
-	assets map[string]assetFile // 资源名 → 文件位置
-	styles []string
+	shell   *htmltmpl.Template
+	pages   map[string]*htmltmpl.Template
+	metas   []Page
+	dict    map[string]map[string]string
+	langs   []string
+	assets  map[string]assetFile // 资源名 → 文件位置
+	styles  []string
 	scripts []string
 }
 
