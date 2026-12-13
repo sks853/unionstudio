@@ -19,6 +19,7 @@ all: build
 build:
 	@mkdir -p bin
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT) $(CMD)
+	go build -trimpath -ldflags "-s -w" -o bin/usbuild ./cmd/usbuild
 
 test:
 	go test ./...
