@@ -19,6 +19,10 @@
 - 平台不再有第二个监听：`listen` 配置项、`-listen` 参数、对外 Handler 与 `/api/listen` 一并删除，`/api/status` 不再返回 `service_listen` / `service_on`。平台只有控制台一个端口，产品若要对外服务就自己开端口。
 - 插件挂载去掉 `public` 字段与对外反代：挂载全部与控制台同源。旧清单里写了 `public` 会被忽略。
 
+### 修复
+
+- 控制台地址弹层此前引用了不存在的文案键（标签显示成 `settings.console`），改用 `settings.edit_console`；弹层标题键统一为 `settings.modal_console`。
+
 ## [0.1.0] - 2026-12-12
 
 这一版把 UnionStudio 从"聚合网关"改造成"平台内核"：上游管理、网关路由、模型池、模型列表全部移出，只留启动、配置、插件、渲染外壳、通信、下载与保护；产品（UnionStudioNode）用 `platform.Run` 组合自己的模块与页面。

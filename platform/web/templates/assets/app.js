@@ -1193,15 +1193,15 @@
     }
 
 
-    // 监听与目录的编辑弹层：单项修改，确认后整份配置提交。
+    // 控制台地址与目录的编辑弹层：单项修改，确认后整份配置提交。
     function openEditModal(kind) {
       var titles = {
-        admin: t('settings.modal_listen'),
+        admin: t('settings.modal_console'),
         logdir: t('settings.modal_dir'),
         dldir: t('settings.modal_dir')
       };
       var labels = {
-        admin: t('settings.console'),
+        admin: t('settings.edit_console'),
         logdir: t('settings.log.dir'),
         dldir: t('settings.dl.dir')
       };

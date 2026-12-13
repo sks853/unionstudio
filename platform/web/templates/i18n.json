@@ -113,7 +113,7 @@
     "settings.restart": "重启",
     "settings.stop": "停止",
     "settings.stop_confirm": "确认停止平台进程？",
-    "settings.modal_listen": "修改控制台地址",
+    "settings.modal_console": "修改控制台地址",
     "settings.modal_dir": "修改目录",
     "settings.path_scope": "相对路径以实例根为基准，也可以直接填绝对路径。"
   },
@@ -231,7 +231,7 @@
     "settings.restart": "Restart",
     "settings.stop": "Stop",
     "settings.stop_confirm": "Stop the platform process?",
-    "settings.modal_listen": "Edit console address",
+    "settings.modal_console": "Edit console address",
     "settings.modal_dir": "Edit directory",
     "settings.path_scope": "Relative paths resolve against the instance root; absolute paths are used as-is."
   },
@@ -349,7 +349,7 @@
     "settings.restart": "Перезапуск",
     "settings.stop": "Остановить",
     "settings.stop_confirm": "Остановить процесс платформы?",
-    "settings.modal_listen": "Адрес консоли",
+    "settings.modal_console": "Адрес консоли",
     "settings.modal_dir": "Каталог",
     "settings.path_scope": "Относительные пути считаются от корня экземпляра; абсолютные берутся как есть."
   },
@@ -467,7 +467,7 @@
     "settings.restart": "Redémarrer",
     "settings.stop": "Arrêter",
     "settings.stop_confirm": "Arrêter le processus de la plateforme ?",
-    "settings.modal_listen": "Adresse de la console",
+    "settings.modal_console": "Adresse de la console",
     "settings.modal_dir": "Dossier",
     "settings.path_scope": "Les chemins relatifs partent de la racine de l’instance ; les chemins absolus sont pris tels quels."
   },
@@ -585,7 +585,7 @@
     "settings.restart": "Neustart",
     "settings.stop": "Stoppen",
     "settings.stop_confirm": "Plattformprozess stoppen?",
-    "settings.modal_listen": "Konsolenadresse",
+    "settings.modal_console": "Konsolenadresse",
     "settings.modal_dir": "Verzeichnis",
     "settings.path_scope": "Relative Pfade gelten ab der Instanzwurzel; absolute Pfade werden unverändert übernommen."
   },
@@ -703,7 +703,7 @@
     "settings.restart": "再起動",
     "settings.stop": "停止",
     "settings.stop_confirm": "プラットフォームを停止しますか？",
-    "settings.modal_listen": "コンソールアドレス",
+    "settings.modal_console": "コンソールアドレス",
     "settings.modal_dir": "ディレクトリ",
     "settings.path_scope": "相対パスはインスタンス根が基準です。絶対パスはそのまま使います。"
   },
@@ -821,7 +821,7 @@
     "settings.restart": "재시작",
     "settings.stop": "중지",
     "settings.stop_confirm": "플랫폼 프로세스를 중지할까요?",
-    "settings.modal_listen": "콘솔 주소",
+    "settings.modal_console": "콘솔 주소",
     "settings.modal_dir": "디렉터리",
     "settings.path_scope": "상대 경로는 인스턴스 루트 기준이며, 절대 경로는 그대로 사용합니다."
   }
