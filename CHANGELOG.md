@@ -14,14 +14,37 @@
 
 ## [Unreleased]
 
-### 移除
+## [0.3.0] - 2026-12-13
 
-- 平台不再有第二个监听：`listen` 配置项、`-listen` 参数、对外 Handler 与 `/api/listen` 一并删除，`/api/status` 不再返回 `service_listen` / `service_on`。平台只有控制台一个端口，产品若要对外服务就自己开端口。
-- 插件挂载去掉 `public` 字段与对外反代：挂载全部与控制台同源。旧清单里写了 `public` 会被忽略。
+这一版把平台从「能跑」推到「能被产品与插件完整使用」：路径选择、授权验证、登录会话三块基础能力补齐，监听面收敛到只剩控制台，控制台按 USN 骨架重做。
+
+### 新增
+
+- 路径选择器：`platform/fspick` 列盘符与目录（扩展名过滤、单次上限 2000 条），接口 `GET /api/fs`、`POST /api/fs/upload`（上传落 `<实例根>/uploads/<时间戳-随机>/` 并回绝对路径）；前端 `picker.js` / `picker.css` 提供 `USPicker.open / pickDir / pickFile / local / remote`，覆盖文件与目录、单选与多选、远端浏览器原生选择与上传进度。
+- 授权验证：`platform/license` 支持免费 / 付费 / 试用、到期时间、能力位与自校验授权码（末组为前三组 CRC32 后 4 位）；`GET /api/licenses` 与增删接口；未授权插件在反代、启动、重启三处被拦（`license_required`），参数读写、停用、卸载不拦。
+- 登录会话：`platform/session` 提供开关、sha256 迭代 12 万次加盐、HMAC 会话 cookie、中间件与自带登录页；默认关闭，接口 `GET/POST /api/auth`、`POST /api/auth/login|logout`、`GET /api/auth/me`。
+- 页面与产品资源：`Page.Icon` 让导航图标归壳子；`RegisterAsset / RegisterStyle / RegisterScript` 让产品只声明资源；`app.Options.Dict` + `MergeDict` 在首次渲染前合并产品词典。
+- 示例插件 `http-dl`：把 URL 交给宿主下载队列，页面与接口走 `/plugin/http-dl/`，落盘限制在插件目录。
+
+### 变更
+
+- 平台只保留控制台一个监听：删除 `listen` 配置项、`-listen` 参数、对外 Handler 与 `/api/listen`，`/api/status` 不再返回 `service_listen` / `service_on`；插件挂载去掉 `public` 字段与对外反代，挂载全部与控制台同源。
+- 控制台按 USN 骨架重做：236px 侧栏、顶栏标题与副标题、状态 chips、左下角下载浮层；概览只留插件与下载统计卡；设置页两列（平台置顶、外观、界面语言、日志、下载、进程）。
+- 下载中心按来源分流：用户下载显示保存路径，插件与升级包只报来源与百分比；删除拆成「移除记录」与「删除文件」两条语义，`DELETE /api/downloads/{id}?file=1` 连文件一起删；浮层支持全选、批量取消 / 移除记录 / 删除文件与行内动作。
+- 皮肤从侧栏撤掉，只在设置里改；下载目录改称「默认下载目录」。
+- 配置接口回显打码（`AuthConfig.Mask()` 只回 `has_password`），整份保存与导入沿用磁盘账号，避免把密码冲掉。
 
 ### 修复
 
-- 控制台地址弹层此前引用了不存在的文案键（标签显示成 `settings.console`），改用 `settings.edit_console`；弹层标题键统一为 `settings.modal_console`。
+- 产品页面没有字典条目时不再把键名当文案：`NavItem.I18nKey` 只在字典确有该键时输出，文案按字典 → `Page.Label` → id 回落；`Page.Sub` 直接给副标题；壳子仅在键非空时输出 `data-i18n`；前端 `applyI18n` 缺键且节点已有文本时不覆盖。
+- 控制台地址弹层引用不存在的文案键（标签显示成 `settings.console`），改用 `settings.edit_console`，弹层标题键统一为 `settings.modal_console`。
+- Windows 实例锁改按进程退出码判断持有者存活，强杀后不再残留死锁。
+- 界面全站文案失效（`t()` 改读后端注入的 `window.__i18n`）与设置页保存丢失 `shared_dir` / `update`（以已加载配置为基线，只覆盖界面可编辑字段）。
+- 全局 `[hidden]` 兜底，避免组件 `display` 压过 `hidden`。
+
+### 说明
+
+- 0.2.0 / 0.2.1 / 0.2.2 是同一轮内的内部迭代（骨架资源、选择器与授权、导航文案），未单独对外发布，已合并进本节。
 
 ## [0.1.0] - 2026-12-12
 
