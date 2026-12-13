@@ -59,8 +59,6 @@ type Options struct {
 	// HostMethods 让产品追加自己的宿主方法；传 nil 表示只提供平台内置的那几组。
 	HostMethods func(*host.Dispatcher)
 
-	// ListenOverride 是命令行 -listen 的值，非空时覆盖配置里的对外地址。
-	ListenOverride string
 	// ProtectPinsJSON 是编译进二进制的固化清单（JSON）。它优先于磁盘上的
 	// protect.json：运行时删掉文件也去不掉这些条目。
 	ProtectPinsJSON string
@@ -79,7 +77,6 @@ type App struct {
 	upd      *update.Manager
 	renderer *web.Renderer
 	srv      *httpserver.Server
-	svc      *listen.Server
 	admin    *listen.Server
 }
 
@@ -226,13 +223,6 @@ func New(opts Options) (*App, error) {
 // Run 启动监听、拉起后台循环，并阻塞到进程该退出为止。
 func (a *App) Run() error {
 	cfg := a.cfg.Snapshot()
-	addr := cfg.Listen
-	if v := strings.TrimSpace(a.opts.ListenOverride); v != "" {
-		addr = v
-	}
-	if strings.TrimSpace(addr) == "" {
-		addr = config.DefaultListen
-	}
 	adminAddr := strings.TrimSpace(cfg.AdminListen)
 	if adminAddr == "" {
 		adminAddr = config.DefaultAdminListen
@@ -279,18 +269,8 @@ func (a *App) Run() error {
 	})
 	a.cfg.Watch(ctx, watchInterval)
 
-	a.svc = listen.New(a.srv.Handler())
 	a.admin = listen.New(a.srv.AdminHandler())
-	a.srv.SetListen(a.svc)
 	a.srv.SetAdminListen(a.admin)
-
-	// 两个端口撞车时把控制台顺延一位：手抄配置写重了很常见，
-	// 直接起不来会让人以为是程序坏了。
-	if listen.SameAddr(adminAddr, addr) {
-		shifted := listen.ShiftPort(adminAddr, 1)
-		log.Printf("[监听] 控制台地址与对外地址相同（%s），控制台改用 %s", adminAddr, shifted)
-		adminAddr = shifted
-	}
 
 	a.srv.SetStop(func() {
 		log.Printf("[stop] 收到停止请求")
@@ -309,15 +289,10 @@ func (a *App) Run() error {
 		os.Exit(0)
 	})
 
-	// 手改配置里的两个地址同样算数：变了就地切过去，切不动只记一行日志。
+	// 手改配置里的控制台地址同样算数：变了就地切过去，切不动只记一行日志。
 	a.cfg.OnChange(func(c *config.Config, cause error) {
 		if cause != nil || c == nil {
 			return
-		}
-		if v := strings.TrimSpace(c.Listen); v != "" && v != a.svc.Addr() {
-			if err := a.svc.Swap(v); err != nil {
-				log.Printf("[监听] 配置里的 %s 未能生效: %v", v, err)
-			}
 		}
 		if v := strings.TrimSpace(c.AdminListen); v != "" && v != a.admin.Addr() {
 			if err := a.admin.Swap(v); err != nil {
@@ -335,11 +310,7 @@ func (a *App) Run() error {
 		}
 	}
 
-	if err := a.svc.Start(addr); err != nil {
-		return listen.Explain("对外服务", "listen", addr, err)
-	}
 	if err := a.admin.Start(adminAddr); err != nil {
-		_ = a.svc.Stop()
 		// 端口被占是最常见的一类启动失败，提示里要带上占用者与要改的字段。
 		return listen.Explain("控制台", "admin_listen", adminAddr, err)
 	}
@@ -365,8 +336,8 @@ func (a *App) Run() error {
 		a.pm.StartServices(pctx)
 	}()
 
-	log.Printf("%s %s 启动，控制台 %s，对外服务 %s，实例根 %s，共享根 %s",
-		a.opts.Name, a.opts.Version, a.admin.Addr(), a.svc.Addr(), a.cfg.Dir(),
+	log.Printf("%s %s 启动，控制台 %s，实例根 %s，共享根 %s",
+		a.opts.Name, a.opts.Version, a.admin.Addr(), a.cfg.Dir(),
 		resolveShared(a.cfg.Dir(), a.cfg.Snapshot().SharedDir))
 	if !isLoopbackAddr(a.admin.Addr()) {
 		log.Printf("注意：控制台监听在 %s 不是本机回环地址，而管理接口（改配置、重启、插件、下载）没有鉴权，"+
@@ -376,7 +347,6 @@ func (a *App) Run() error {
 	<-ctx.Done()
 	// 先停常驻插件：它们持有端口与子进程，平台退出后不能留孤儿。
 	a.pm.StopServices()
-	_ = a.svc.Stop()
 	_ = a.admin.Stop()
 	for _, m := range a.opts.Modules {
 		if c, ok := m.(httpserver.Closer); ok {

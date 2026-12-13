@@ -38,13 +38,12 @@ const (
 	maxConfigBody   = 8 << 20
 )
 
-// Route 是产品注册的一条路由。Public 为真时同时挂在对外服务的监听上，
-// 其余只挂在控制台端口——业务入口与运维入口不该共用一条监听。
+// Route 是产品注册的一条路由，只挂在控制台端口上：
+// 平台只有这一个入口，产品若需要对外服务，自己开端口。
 type Route struct {
 	Method  string
 	Pattern string
 	Handler http.HandlerFunc
-	Public  bool
 }
 
 // Module 是一个产品模块：它有名字、有路由，可能还有后台服务。
@@ -106,7 +105,6 @@ type Server struct {
 	startedAt time.Time
 	sharedDir func() string
 
-	ls  *listen.Server // 对外服务
 	als *listen.Server // 控制台
 
 	restart func()
@@ -144,9 +142,6 @@ func New(d Deps) *Server {
 	}
 }
 
-// SetListen 注入对外服务的监听管理器，面板上的开关与地址显示都走它。
-func (s *Server) SetListen(ls *listen.Server) { s.ls = ls }
-
 // SetAdminListen 注入控制台监听。
 func (s *Server) SetAdminListen(ls *listen.Server) { s.als = ls }
 
@@ -156,31 +151,9 @@ func (s *Server) SetRestart(fn func()) { s.restart = fn }
 // SetStop 注入停止回调。
 func (s *Server) SetStop(fn func()) { s.stop = fn }
 
-// ---------- 两套 handler ----------
+// ---------- handler ----------
 
-// Handler 是对外服务的入口：产品的公开路由 + 一条说明自己是谁的根路径。
-func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	s.mountModules(mux, true)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		// 插件声明的公开挂载（例如转发插件的 /v1）优先于默认 404：
-		// 入口统一在平台，插件仍然自己处理协议。
-		if s.handleExternalProxy(w, r) {
-			return
-		}
-		if r.URL.Path != "/" {
-			writeErr(w, http.StatusNotFound, "not_found", "这个端口没有 "+r.URL.Path+"：控制台在 "+s.adminAddr())
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]string{
-			"name": s.info.Name, "version": s.info.Version, "role": "service",
-			"admin": s.adminAddr(),
-		})
-	})
-	return mux
-}
-
-// AdminHandler 是控制台入口：页面、资源、/api 与全部模块路由。
+// AdminHandler 是控制台入口：页面、资源、/api、模块路由与插件反代都在这里。
 func (s *Server) AdminHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /assets/{name}", s.handleAsset)
@@ -190,7 +163,6 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("POST /api/config", s.handlePostConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
 	mux.HandleFunc("POST /api/config/import", s.handleImportConfig)
-	mux.HandleFunc("POST /api/listen", s.handleListen)
 	mux.HandleFunc("POST /api/restart", s.handleRestart)
 	mux.HandleFunc("POST /api/stop", s.handleStop)
 	mux.HandleFunc("GET /api/plugins", s.handlePlugins)
@@ -217,17 +189,14 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /p/{id}", s.handlePage)
 	// 根路径用精确匹配 {$}：写成 "GET /" 会与 "/plugin/" 这类通配前缀冲突。
 	mux.HandleFunc("GET /{$}", s.handlePage)
-	s.mountModules(mux, false)
+	s.mountModules(mux)
 	return mux
 }
 
-// mountModules 把产品路由装进 mux。public 为真时只装公开路由。
-func (s *Server) mountModules(mux *http.ServeMux, public bool) {
+// mountModules 把产品路由装进控制台的 mux。
+func (s *Server) mountModules(mux *http.ServeMux) {
 	for _, m := range s.modules {
 		for _, rt := range m.Routes() {
-			if public && !rt.Public {
-				continue
-			}
 			pattern := rt.Pattern
 			if rt.Method != "" {
 				pattern = rt.Method + " " + pattern
@@ -295,15 +264,13 @@ type Status struct {
 	// SharedDir 是跨实例共享的数据根，解析后的绝对路径。
 	SharedDir string `json:"shared_dir"`
 	// LogRoot 是日志目录解析后的绝对路径；配置里存的是相对实例根的值。
-	LogRoot       string        `json:"log_root"`
-	AdminListen   string        `json:"admin_listen"`
-	ServiceListen string        `json:"service_listen"`
-	ServiceOn     bool          `json:"service_on"`
-	Modules       []string      `json:"modules"`
-	Plugins       PluginSummary `json:"plugins"`
-	Downloads     DownSummary   `json:"downloads"`
-	Protected     ProtSummary   `json:"protected"`
-	Warning       string        `json:"warning"`
+	LogRoot     string        `json:"log_root"`
+	AdminListen string        `json:"admin_listen"`
+	Modules     []string      `json:"modules"`
+	Plugins     PluginSummary `json:"plugins"`
+	Downloads   DownSummary   `json:"downloads"`
+	Protected   ProtSummary   `json:"protected"`
+	Warning     string        `json:"warning"`
 }
 
 // PluginSummary 是插件计数。
@@ -352,13 +319,6 @@ func (s *Server) status() Status {
 	}
 	if !s.startedAt.IsZero() {
 		st.UptimeSec = int64(time.Since(s.startedAt).Seconds())
-	}
-	if s.ls != nil {
-		st.ServiceOn = s.ls.Listening()
-		st.ServiceListen = s.ls.Addr()
-	}
-	if st.ServiceListen == "" {
-		st.ServiceListen = cfg.Listen
 	}
 	for _, m := range s.modules {
 		st.Modules = append(st.Modules, m.Name())
@@ -576,63 +536,6 @@ func (s *Server) handleImportConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- 监听与进程 ----------
-
-func (s *Server) handleListen(w http.ResponseWriter, r *http.Request) {
-	var p struct {
-		On *bool `json:"on"`
-	}
-	if err := decodeBody(w, r, 1<<16, &p); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_json", err.Error())
-		return
-	}
-	if p.On == nil {
-		writeErr(w, http.StatusBadRequest, "missing_on", "缺少 on 字段：{ \"on\": true|false }")
-		return
-	}
-	if s.ls == nil {
-		writeErr(w, http.StatusConflict, "no_listen", "当前进程没有启用监听控制")
-		return
-	}
-	// 先应答再动手：要关掉的可能正是发起这次请求的那条连接。
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "admin_listen": s.adminAddr(),
-	})
-	if f, ok := w.(http.Flusher); ok {
-		f.Flush()
-	}
-	go func(on bool) {
-		time.Sleep(150 * time.Millisecond)
-		if on {
-			addr, err := s.resumeService()
-			if err != nil {
-				s.logger.Printf("[监听] 打开失败: %v", err)
-				return
-			}
-			s.logger.Printf("[监听] 对外服务已打开 %s", addr)
-			return
-		}
-		if err := s.ls.Stop(); err != nil {
-			s.logger.Printf("[监听] 关闭失败: %v", err)
-			return
-		}
-		s.logger.Printf("[监听] 对外服务已关闭")
-	}(*p.On)
-}
-
-// resumeService 按配置重新监听对外服务；与本机控制台撞端口时顺延一位。
-func (s *Server) resumeService() (string, error) {
-	addr := strings.TrimSpace(s.st.Snapshot().Listen)
-	if addr == "" {
-		addr = config.DefaultListen
-	}
-	if s.als != nil && listen.SameAddr(addr, s.als.Addr()) {
-		addr = listen.ShiftPort(addr, 1)
-	}
-	if err := s.ls.Start(addr); err != nil {
-		return "", err
-	}
-	return s.ls.Addr(), nil
-}
 
 func (s *Server) handleRestart(w http.ResponseWriter, r *http.Request) {
 	if s.restart == nil {

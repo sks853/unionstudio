@@ -104,10 +104,9 @@ type PortSpec struct {
 // path 是平台侧路径前缀（例如 /v1，或面板用的 /plugin/<id>）；
 // port 是 PortSpec 的 name。strip 为真时转发前去掉 path 前缀。
 type MountSpec struct {
-	Path   string `json:"path"`
-	Port   string `json:"port"`
-	Strip  bool   `json:"strip,omitempty"`
-	Public bool   `json:"public,omitempty"` // 挂在对外监听上，否则只挂控制台
+	Path  string `json:"path"`
+	Port  string `json:"port"`
+	Strip bool   `json:"strip,omitempty"`
 }
 
 // ServiceSpec 是 kind=service 的附加声明。

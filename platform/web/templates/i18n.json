@@ -70,8 +70,6 @@
     "plugins.svc_uptime": "运行 {v}",
     "plugins.scope_shared": "共享",
     "plugins.scope_instance": "本实例",
-    "plugins.mount_public": "对外可达",
-    "plugins.mount_admin": "仅控制台",
     "plugins.loaded_count": "已加载 {n} / 共 {m}",
 
     "dl.title": "下载",
@@ -190,8 +188,6 @@
     "plugins.svc_uptime": "Up {v}",
     "plugins.scope_shared": "Shared",
     "plugins.scope_instance": "This instance",
-    "plugins.mount_public": "Public",
-    "plugins.mount_admin": "Console only",
     "plugins.loaded_count": "{n} loaded / {m} total",
 
     "dl.title": "Downloads",
@@ -310,8 +306,6 @@
     "plugins.svc_uptime": "Работа {v}",
     "plugins.scope_shared": "Общие",
     "plugins.scope_instance": "Этот экземпляр",
-    "plugins.mount_public": "Доступен извне",
-    "plugins.mount_admin": "Только консоль",
     "plugins.loaded_count": "Загружено {n} / всего {m}",
 
     "dl.title": "Загрузки",
@@ -430,8 +424,6 @@
     "plugins.svc_uptime": "Depuis {v}",
     "plugins.scope_shared": "Partagé",
     "plugins.scope_instance": "Cette instance",
-    "plugins.mount_public": "Accessible publiquement",
-    "plugins.mount_admin": "Console seule",
     "plugins.loaded_count": "{n} chargés / {m} au total",
 
     "dl.title": "Téléchargements",
@@ -550,8 +542,6 @@
     "plugins.svc_uptime": "Läuft {v}",
     "plugins.scope_shared": "Geteilt",
     "plugins.scope_instance": "Diese Instanz",
-    "plugins.mount_public": "Öffentlich",
-    "plugins.mount_admin": "Nur Konsole",
     "plugins.loaded_count": "{n} geladen / {m} gesamt",
 
     "dl.title": "Downloads",
@@ -670,8 +660,6 @@
     "plugins.svc_uptime": "稼働 {v}",
     "plugins.scope_shared": "共有",
     "plugins.scope_instance": "このインスタンス",
-    "plugins.mount_public": "外部公開",
-    "plugins.mount_admin": "コンソールのみ",
     "plugins.loaded_count": "{n} 読み込み済み / 全 {m}",
 
     "dl.title": "ダウンロード",
@@ -790,8 +778,6 @@
     "plugins.svc_uptime": "가동 {v}",
     "plugins.scope_shared": "공용",
     "plugins.scope_instance": "이 인스턴스",
-    "plugins.mount_public": "외부 공개",
-    "plugins.mount_admin": "콘솔 전용",
     "plugins.loaded_count": "{n}개 로드됨 / 전체 {m}개",
 
     "dl.title": "다운로드",

@@ -754,14 +754,13 @@
       meta.appendChild(el('span', 'mono', p.id));
       card.appendChild(meta);
 
-      // 挂载入口：只列真实可点的地址，public 与否放在 title 里，不占一行。
+      // 挂载入口：只列真实可点的地址。挂载一律在控制台上，不区分对外可见性。
       var chips = el('div', 'pchips');
       var added = {};
       (p.mounts || []).forEach(function (m) {
         added[m.path.replace(/\/+$/, '')] = true;
         var a = el('a', 'cap-chip', m.path);
         a.href = m.path;
-        a.title = m.public ? t('plugins.mount_public') : t('plugins.mount_admin');
         chips.appendChild(a);
       });
       // 根地址与 mount 常指向同一处，重复的就不再列一遍。
@@ -818,7 +817,7 @@
     // 签名只取会影响结构的字段；运行时长、连接数这类每秒都会变的值不进来。
     function stableKey(p) {
       var svc = p.service ? [p.service.state, p.service.healthy, p.service.restarts, p.service.pid, p.service.last_error].join('|') : '';
-      var mounts = (p.mounts || []).map(function (m) { return m.path + (m.public ? '+' : '-'); }).join(',');
+      var mounts = (p.mounts || []).map(function (m) { return m.path; }).join(',');
       return [
         p.id, p.name, p.version || '', p.enabled, p.loaded, p.kind, p.entry || '', p.protocol_version || 0,
         p.protected, p.error || '', p.offline || '', p.offline_msg || '',

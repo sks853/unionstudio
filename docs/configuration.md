@@ -12,7 +12,6 @@
 
 ```json
 {
-  "listen": "127.0.0.1:8080",
   "admin_listen": "127.0.0.1:8081",
   "shared_dir": "D:\\workspace\\HDM\\code\\go\\.unionstudio",
   "log": {
@@ -41,8 +40,7 @@
 
 | 字段 | 类型 | 默认值 | 校验规则 |
 | --- | --- | --- | --- |
-| `listen` | string | `127.0.0.1:8080` | 合法 `host:port`，端口 1..65535；对外服务监听 |
-| `admin_listen` | string | `127.0.0.1:8081` | 合法 `host:port`，端口 1..65535；控制台监听 |
+| `admin_listen` | string | `127.0.0.1:8081` | 合法 `host:port`，端口 1..65535；控制台唯一监听 |
 | `shared_dir` | string | 见第 6 节 | 不能为空；跨实例共享数据根 |
 | `log` | object | 见第 4 节 | 日志落盘行为 |
 | `download` | object | 见第 5 节 | 下载队列行为 |
@@ -99,7 +97,7 @@
 
 ## 9. 校验规则汇总
 
-- `listen` / `admin_listen` 必须是可解析的 `host:port`，端口 1..65535。
+- `admin_listen` 必须是可解析的 `host:port`，端口 1..65535。
 - 开启日志时 `log.dir` 不能为空；`max_size_mb` 0..1024；`keep_days` 0..3650。
 - `download.dir` 不能为空；`parallel` 0..16。
 - `shared_dir` 不能为空。

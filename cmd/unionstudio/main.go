@@ -35,7 +35,6 @@ const restartDelay = 5 * time.Second
 
 func main() {
 	var (
-		listen     = flag.String("listen", "", "对外服务监听地址，留空则用配置文件中的值")
 		configPath = flag.String("config", "config.json", "配置文件路径")
 		showVer    = flag.Bool("version", false, "打印版本并退出")
 		watchPID   = flag.Int("watch-pid", 0, "内部：重启看护进程要等待的旧进程 PID")
@@ -77,7 +76,6 @@ func main() {
 		BuildTime:  buildTime,
 		ConfigPath: *configPath,
 		// 空内核没有业务模块：它证明平台能独立起来，页面完整、接口可用。
-		ListenOverride:  *listen,
 		Protected:       splitIDs(protectedIDs),
 		ProtectPinsJSON: protectPins,
 	})

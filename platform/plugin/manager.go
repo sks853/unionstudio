@@ -111,9 +111,8 @@ type Info struct {
 
 // MountInfo 是一条反代入口。
 type MountInfo struct {
-	Path   string `json:"path"`
-	Port   string `json:"port"`
-	Public bool   `json:"public,omitempty"`
+	Path string `json:"path"`
+	Port string `json:"port"`
 }
 
 // Installed 是一次安装的结果。
@@ -1274,7 +1273,7 @@ func (e *entry) info(now time.Time) Info {
 		}
 		if mf.Service != nil {
 			for _, mt := range mf.Service.Mounts {
-				info.Mounts = append(info.Mounts, MountInfo{Path: mt.Path, Port: mt.Port, Public: mt.Public})
+				info.Mounts = append(info.Mounts, MountInfo{Path: mt.Path, Port: mt.Port})
 			}
 		}
 	}

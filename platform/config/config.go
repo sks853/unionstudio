@@ -67,9 +67,8 @@ type UpdateConfig struct {
 
 // Config 是落盘的完整配置。
 type Config struct {
-	Listen string `json:"listen"`
-	// AdminListen 是管理面板与 /api 的地址，和对外服务分开：
-	// 停掉对外服务时面板仍然可用。默认本机回环。
+	// AdminListen 是控制台的地址。平台只有这一个监听：页面、/api、插件反代
+	// 与产品路由都挂在它上面，不存在第二个对外入口。
 	AdminListen string         `json:"admin_listen"`
 	Log         LogConfig      `json:"log"`
 	Download    DownloadConfig `json:"download"`
@@ -86,7 +85,6 @@ type Config struct {
 
 // 常量约束，校验与前端提示共用。
 const (
-	DefaultListen      = "127.0.0.1:8080"
 	DefaultAdminListen = "127.0.0.1:8081"
 	MaxSizeMBLimit     = 1024
 	MaxParallelLimit   = 16
@@ -113,7 +111,6 @@ func DefaultSharedDir() string {
 // Default 返回一份空配置的默认值。
 func Default() *Config {
 	return &Config{
-		Listen:      DefaultListen,
 		AdminListen: DefaultAdminListen,
 		SharedDir:   DefaultSharedDir(),
 		Log: LogConfig{
@@ -136,9 +133,6 @@ func Default() *Config {
 
 // ApplyDefaults 补齐缺失字段，让老配置文件能平滑升级。
 func ApplyDefaults(c *Config) {
-	if c.Listen == "" {
-		c.Listen = DefaultListen
-	}
 	if c.AdminListen == "" {
 		c.AdminListen = DefaultAdminListen
 	}
@@ -193,9 +187,6 @@ func normalizePlugins(in []*PluginConfig) []*PluginConfig {
 
 // Validate 检查整份配置是否合法。
 func Validate(c *Config) error {
-	if err := validateAddr("listen", c.Listen); err != nil {
-		return err
-	}
 	if err := validateAddr("admin_listen", c.AdminListen); err != nil {
 		return err
 	}

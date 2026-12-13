@@ -66,7 +66,6 @@
 | `path` | string | 平台侧路径前缀，必须以 `/` 开头 |
 | `port` | string | 引用 `ports` 里的端口名；缺省取第一个端口 |
 | `strip` | bool | 转发前去掉 `path` 前缀 |
-| `public` | bool | 为真挂到对外监听；否则只在控制台可达 |
 
 `heartbeat_sec`：心跳超时秒数，缺省 15；超过该时长未收到心跳，常驻状态置为 `failed`。
 
@@ -179,7 +178,7 @@ multipart 字段 `file` 为 zip。流程：校验包内 `id` 与目标一致、�
 ## 7. 反代
 
 - 控制台 `GET /plugin/<id>/*` 反代到该插件的第一个 `http` 端口；插件没起或没有 http 端口时返回 `502`，错误体 `{"error":{"code":"plugin_down","message":"插件 xxx 没有在运行或没有 http 端口：先在插件页启动它"}}`。
-- 对外监听按 `mounts[]` 里 `public=true` 的路径转发；非 `public` 的挂载只在控制台可达。
+- 挂载按 `mounts[]` 的 `path` 转发，全部与控制台同源；平台不提供第二个对外端口，产品若需要独立入口请自己开端口。
 - `protocol=tcp` 的端口走裸 TCP 转发，不走 HTTP 反代。
 
 ## 8. 扫描、探测与失败判定

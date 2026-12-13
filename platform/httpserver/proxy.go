@@ -111,36 +111,6 @@ func (s *Server) handlePluginProxy(w http.ResponseWriter, r *http.Request) {
 	s.proxies.get(port, "/plugin/"+id).ServeHTTP(w, r)
 }
 
-// handleExternalProxy 在对外监听上按插件声明的 mounts 转发。
-// 返回 false 表示这条路径不属于任何插件，由调用方给默认响应。
-func (s *Server) handleExternalProxy(w http.ResponseWriter, r *http.Request) bool {
-	if s.pm == nil {
-		return false
-	}
-	for _, it := range s.pm.List() {
-		if it.Service == nil || len(it.Mounts) == 0 {
-			continue
-		}
-		for _, mt := range it.Mounts {
-			if !mt.Public {
-				continue
-			}
-			if r.URL.Path != mt.Path && !strings.HasPrefix(r.URL.Path, mt.Path+"/") {
-				continue
-			}
-			port := it.Service.Ports[mt.Port]
-			if port == 0 {
-				writeErr(w, http.StatusBadGateway, "plugin_down",
-					"插件 "+it.ID+" 的端口 "+mt.Port+" 没有在监听")
-				return true
-			}
-			s.proxies.get(port, "").ServeHTTP(w, r)
-			return true
-		}
-	}
-	return false
-}
-
 // pluginHTTPPort 取插件第一个 http 端口的实际值，没有就返回 0。
 func (s *Server) pluginHTTPPort(id string) int {
 	if s.pm == nil {

@@ -4,7 +4,7 @@
 
 ## 1. 通用约定
 
-- 控制台挂在 `admin_listen`，页面、静态资源与全部 `/api/*` 都在这里；对外服务挂在 `listen`，只转发产品公开路由与插件 `public` 挂载。
+- 平台只有控制台一个监听（`admin_listen`）：页面、静态资源、全部 `/api/*`、产品路由与插件反代都在这里，不存在第二个对外端口。
 - 请求与响应均为 JSON，`Content-Type: application/json; charset=utf-8`。
 - 管理接口不做鉴权，只应监听在回环地址或可信网络里。
 - JSON 请求体禁止未知字段：含未声明字段直接报错。
@@ -31,7 +31,7 @@
 
 ### `GET /api/status`
 
-返回平台状态快照：`name`、`version`、`commit`、`built`、`uptime_sec`、`config_path`、`instance_root`、`shared_dir`、`admin_listen`、`service_listen`、`service_on`、`modules`、`plugins`（`total` / `enabled` / `protected` / `failed` / `root`）、`downloads`（`total` / `running` / `done` / `failed` / `root`）、`protected`（`count` / `rejected`）、`warning`。
+返回平台状态快照：`name`、`version`、`commit`、`built`、`uptime_sec`、`config_path`、`instance_root`、`shared_dir`、`admin_listen`、`modules`、`plugins`（`total` / `enabled` / `protected` / `failed` / `root`）、`downloads`（`total` / `running` / `done` / `failed` / `root`）、`protected`（`count` / `rejected`）、`warning`。
 
 ### `GET /api/events`（SSE）
 
@@ -57,11 +57,7 @@
 
 返回 `compiled`（编译期受保护 id 列表）、`pins`（固化清单条目 `id` / `kind` / `name` / `note` / `sha256`）、`rejected`（被忽略的固化条目及原因）。
 
-## 3. 监听与进程
-
-### `POST /api/listen`
-
-请求体 `{"on":true|false}`：打开或关闭对外服务监听。应答先返回再执行切换；返回 `{"ok":true,"admin_listen":"<地址>"}`。未启用监听控制时回 409 `no_listen`。
+## 3. 进程
 
 ### `POST /api/restart`
 
@@ -113,11 +109,11 @@ multipart 表单，字段 `file` 为新版插件 zip。停旧 → 换包 → 起
 
 ### `GET /api/downloads`
 
-返回 `{"root":"<下载根目录>","items":[<任务>]}`。任务字段：`id`、`url`、`dest`、`sha256`、`size`、`done`、`total`、`state`（`queued` / `running` / `paused` / `done` / `failed` / `canceled`）、`err`、`attempts`、`files`、`created_at`、`updated_at`。
+返回 `{"root":"<下载根目录>","items":[<任务>]}`。任务字段：`id`、`url`、`dest`、`name`、`sha256`、`size`、`done`、`total`、`state`（`queued` / `running` / `done` / `failed` / `canceled`）、`err`、`attempts`、`files`、`origin`（`user` / `plugin` / `update`）、`created_at`、`updated_at`。
 
 ### `POST /api/downloads`
 
-请求体 `{"url":"","dest":"","sha256":"","size":0}`：入队一个下载任务。`dest` 为相对下载根的路径；声明 `sha256` 时完成后校验。返回任务快照。
+请求体 `{"url":"","dest":"","name":"","sha256":"","size":0}`：入队一个用户下载。`dest` 为相对下载根的路径，`name` 是显示名。声明 `sha256` 时完成后校验。返回任务快照。插件与升级包不走这条接口，它们有各自的固定目录。
 
 ### `POST /api/downloads/{id}/cancel`
 
@@ -125,7 +121,7 @@ multipart 表单，字段 `file` 为新版插件 zip。停旧 → 换包 → 起
 
 ### `DELETE /api/downloads/{id}`
 
-移除一条已结束的任务记录。成功返回 `{"ok":true}`。
+移除一条已结束的任务记录；带 `?file=1` 时连已落盘的文件一起删除。成功返回 `{"ok":true}`。
 
 ## 6. 更新
 
