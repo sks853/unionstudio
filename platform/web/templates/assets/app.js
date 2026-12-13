@@ -1213,6 +1213,144 @@
 
   // ================= 平台设置 =================
 
+  // ---------- 设置页：平台运行日志查看 ----------
+
+  var LOG_LEVELS = ['debug', 'info', 'warn', 'error'];
+
+  function initLogViewer() {
+    var list = document.getElementById('lg-list');
+    if (!list) return;
+    var meta = document.getElementById('lg-meta');
+    var levelSel = document.getElementById('lg-level');
+    var fileSel = document.getElementById('lg-file');
+    var limitSel = document.getElementById('lg-limit');
+    var refreshBtn = document.getElementById('lg-refresh');
+    var clearBtn = document.getElementById('lg-clear');
+    var autoBox = document.getElementById('lg-auto');
+    var errorBox = document.getElementById('st-error');
+    var autoTimer = null;
+
+    function showError(msg) {
+      if (!errorBox) return;
+      errorBox.textContent = msg;
+      errorBox.hidden = false;
+    }
+
+    // 时间取本地 HH:mm:ss.SSS，与日志条目里的纳秒/毫秒时间对齐显示。
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      function p2(n) { return (n < 10 ? '0' : '') + n; }
+      var ms = d.getMilliseconds();
+      return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) +
+        '.' + (ms < 100 ? '0' : '') + (ms < 10 ? '0' : '') + ms;
+    }
+
+    // 文件清单回填下拉；空值选项代表读内存环形缓冲，已选文件在刷新后尽量保留。
+    function fillFiles(files, active) {
+      var keep = active != null ? active : fileSel.value;
+      fileSel.textContent = '';
+      var ring = document.createElement('option');
+      ring.value = '';
+      ring.textContent = t('settings.log.file_ring');
+      fileSel.appendChild(ring);
+      (files || []).forEach(function (f) {
+        var o = document.createElement('option');
+        o.value = f.name;
+        o.textContent = f.name;
+        fileSel.appendChild(o);
+      });
+      fileSel.value = keep || '';
+    }
+
+    function queryUrl() {
+      var q = new URLSearchParams();
+      q.set('limit', limitSel.value || '200');
+      q.set('level', levelSel.value || 'debug');
+      // 组件过滤界面未提供入口，固定空值，后端按不过滤处理。
+      q.set('comp', '');
+      var file = fileSel.value || '';
+      if (file) q.set('file', file);
+      return '/api/logs?' + q.toString();
+    }
+
+    // 一行：时间 级别 [组件] 消息 k=v…；只创建文本节点，不拼 HTML。
+    function buildRow(entry) {
+      var lv = entry.level || 'info';
+      if (LOG_LEVELS.indexOf(lv) < 0) lv = 'info';
+      var row = el('div', 'logrow');
+      row.appendChild(el('span', 'logtime mono', fmtTime(entry.ts)));
+      row.appendChild(el('span', 'lv-' + lv, lv.toUpperCase()));
+      row.appendChild(el('span', 'logcomp', entry.comp ? '[' + entry.comp + ']' : ''));
+      var msgBox = el('span', 'logmsg', entry.msg || '');
+      var fields = entry.fields || {};
+      Object.keys(fields).forEach(function (k) {
+        var v = fields[k];
+        msgBox.appendChild(document.createTextNode('  ' + k + '=' + (v == null ? '' : v)));
+      });
+      row.appendChild(msgBox);
+      return row;
+    }
+
+    function render(data) {
+      // 自动刷新每 3 秒重画一次，滚动位置要保住：否则正在翻旧记录的人
+      // 每次都被弹回顶部。
+      var keepTop = list.scrollTop;
+      // 本来就停在底部的人是在追最新一条：重画后跟着滚到底，不用手动往下拖。
+      var atBottom = list.scrollHeight - keepTop - list.clientHeight < 24;
+      list.textContent = '';
+      var entries = data.entries || [];
+      if (!entries.length) {
+        list.appendChild(el('div', 'empty-line', t('settings.log.empty')));
+      } else {
+        entries.forEach(function (e) { list.appendChild(buildRow(e)); });
+      }
+      list.scrollTop = atBottom ? list.scrollHeight : keepTop;
+      if (meta) {
+        meta.textContent = t('settings.log.meta', {
+          n: entries.length,
+          dir: data.dir || '-',
+          level: data.level || (levelSel.value || '-')
+        });
+      }
+    }
+
+    async function load() {
+      // 后台标签页不发请求，切回可见时由下一次定时或手动刷新补上。
+      if (document.visibilityState !== 'visible') return;
+      try {
+        var data = await api(queryUrl());
+        fillFiles(data.files, data.file || '');
+        render(data);
+      } catch (e) { showError(e.message); }
+    }
+
+    function stopAuto() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    }
+
+    levelSel.addEventListener('change', load);
+    fileSel.addEventListener('change', load);
+    limitSel.addEventListener('change', load);
+    refreshBtn.addEventListener('click', load);
+
+    clearBtn.addEventListener('click', async function () {
+      if (!window.confirm(t('settings.log.clear_confirm'))) return;
+      try {
+        await api('/api/logs/clear', { method: 'POST' });
+        load();
+      } catch (e) { showError(e.message); }
+    });
+
+    autoBox.addEventListener('change', function () {
+      stopAuto();
+      if (autoBox.checked) autoTimer = setInterval(load, 3000);
+    });
+
+    load();
+  }
+
   function initSettings() {
     var errorBox = document.getElementById('st-error');
     var draft = null;
@@ -1231,6 +1369,8 @@
       setChecked('st-log-enabled', !!(cfg.log && cfg.log.enabled));
       setValue('st-log-size', cfg.log && cfg.log.max_size_mb);
       setValue('st-log-days', cfg.log && cfg.log.keep_days);
+      // 级别缺省按 info：配置里空值在后端也会补成 info。
+      setValue('st-log-level', (cfg.log && cfg.log.level) || 'info');
     }
 
     // 路径一律展示解析后的绝对路径：配置里存的是相对实例根的值，
@@ -1317,7 +1457,8 @@
               enabled: document.getElementById('st-log-enabled').checked,
               dir: (draft && draft.log && draft.log.dir) || 'logs',
               max_size_mb: num('st-log-size', 0),
-              keep_days: num('st-log-days', 0)
+              keep_days: num('st-log-days', 0),
+              level: document.getElementById('st-log-level').value
             }
           });
           hideError();
@@ -1469,6 +1610,7 @@
     });
 
     load();
+    initLogViewer();
   }
 
   // ---------- 偏好：皮肤与语言 ----------

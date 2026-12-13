@@ -33,6 +33,9 @@ type LogConfig struct {
 	Dir       string `json:"dir"`         // 相对配置文件所在目录；绝对路径按原样用
 	MaxSizeMB int    `json:"max_size_mb"` // 单个日志文件上限，超过即滚动；0 表示不限制
 	KeepDays  int    `json:"keep_days"`   // 保留天数，0 表示不清理
+	// Level 是最低记录级别：debug/info/warn/error，空按 info。
+	// 与 logx.ParseLevel 的取值对齐，写错一个词宁可回落 info 也不要丢日志。
+	Level string `json:"level"`
 }
 
 // DownloadConfig 是通用下载队列的行为。
@@ -145,6 +148,7 @@ func Default() *Config {
 			Enabled:  false,
 			Dir:      "logs",
 			KeepDays: 7,
+			Level:    "info",
 		},
 		Download: DownloadConfig{
 			Dir:      "downloads",
@@ -170,6 +174,12 @@ func ApplyDefaults(c *Config) {
 	}
 	if c.Log.Dir == "" {
 		c.Log.Dir = "logs"
+	}
+	// 级别归一：空串回落 info，其余转小写，避免大小写或首尾空格把校验卡住。
+	if lv := strings.TrimSpace(c.Log.Level); lv == "" {
+		c.Log.Level = "info"
+	} else {
+		c.Log.Level = strings.ToLower(lv)
 	}
 	if c.Download.Dir == "" {
 		c.Download.Dir = "downloads"
@@ -245,6 +255,12 @@ func Validate(c *Config) error {
 	}
 	if c.Log.KeepDays < 0 || c.Log.KeepDays > 3650 {
 		return fmt.Errorf("log.keep_days 必须在 0..3650 之间，当前 %d", c.Log.KeepDays)
+	}
+	switch c.Log.Level {
+	case "", "debug", "info", "warn", "error", "warning":
+		// warning 是 warn 的常见写法，与 logx.ParseLevel 一样一并接受。
+	default:
+		return fmt.Errorf("log.level 只能是 debug/info/warn/error，当前 %q", c.Log.Level)
 	}
 	if strings.TrimSpace(c.Download.Dir) == "" {
 		return errors.New("download.dir 不能为空")

@@ -24,13 +24,13 @@ import (
 	"unionstudio/platform/download"
 	"unionstudio/platform/host"
 	"unionstudio/platform/httpserver"
-	"unionstudio/platform/license"
-	"unionstudio/platform/session"
 	"unionstudio/platform/instancelock"
+	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
 	"unionstudio/platform/logx"
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/relaunch"
+	"unionstudio/platform/session"
 	"unionstudio/platform/update"
 	"unionstudio/platform/web"
 )
@@ -76,6 +76,7 @@ type App struct {
 	cfg      *config.Store
 	lock     *instancelock.Lock
 	logger   *logx.Logger
+	logs     *logx.Manager
 	guard    *auth.Set
 	dl       *download.Queue
 	hosts    *host.Dispatcher
@@ -126,33 +127,55 @@ func New(opts Options) (*App, error) {
 		return nil, err
 	}
 
-	logger, logErr := logx.Open(absPath(dir, cfg.Log.Dir), cfg.Log.Enabled, cfg.Log.MaxSizeMB, cfg.Log.KeepDays)
+	// 日志目录先解析成绝对路径：子进程与落盘位置都要靠这份路径，相对路径会互相打架。
+	logDir := absPath(dir, cfg.Log.Dir)
+	logLevel := logx.ParseLevel(cfg.Log.Level)
+	logger, logErr := logx.Open(logx.Options{
+		Dir:       logDir,
+		Enabled:   cfg.Log.Enabled,
+		MaxSizeMB: cfg.Log.MaxSizeMB,
+		KeepDays:  cfg.Log.KeepDays,
+		Level:     logLevel,
+		Ring:      500,
+	})
 	if logErr != nil {
 		// 日志目录不可写不该阻止启动：降级为只写标准输出，并把这个事实说出来。
-		logger.Printf("[日志] 无法写入 %s（%v），本次只输出到标准输出", absPath(dir, cfg.Log.Dir), logErr)
+		logger.Warn("log", "日志目录不可写，本次只输出到标准输出", "dir", logDir, "err", logErr)
 	}
+	// 管理器把日志器、配置参数与管理面读接口接在一起：热更新走它的 Reconfigure，
+	// /api/logs 也从它读内存缓冲与文件清单。
+	logs := logx.NewManager(logger, logx.ManagerOptions{
+		Dir:       logDir,
+		Enabled:   cfg.Log.Enabled,
+		MaxSizeMB: cfg.Log.MaxSizeMB,
+		KeepDays:  cfg.Log.KeepDays,
+		Level:     logLevel,
+		Ring:      500,
+	})
+	// 标准库与第三方日志仍汇入同一个落盘句柄；级别、前缀全部清空，避免每一行
+	// 再套一层重复的时间戳与组件名，结构化记录自己已经带了这些信息。
 	log.SetOutput(logger)
-	log.SetFlags(log.Ltime)
-	log.SetPrefix("[" + strings.ToLower(strings.ReplaceAll(name, " ", "")) + "] ")
+	log.SetFlags(0)
+	log.SetPrefix("")
 
 	guard, err := auth.Load(filepath.Join(dir, "protect.json"))
 	if err != nil {
 		// 清单坏了要能看见，但不能因此起不来：平台仍然可用，只是少了签名保护。
-		logger.Printf("[保护] 固化清单不可用: %v", err)
+		logger.Warn("protect", "固化清单不可用", "err", err)
 		guard = auth.Empty()
 	}
 	// 编译期清单优先：它是二进制的一部分，删不掉、改不了。
 	if raw := strings.TrimSpace(opts.ProtectPinsJSON); raw != "" {
 		builtin, err := auth.Parse([]byte(raw))
 		if err != nil {
-			logger.Printf("[保护] 编译期固化清单解析失败，已忽略: %v", err)
+			logger.Warn("protect", "编译期固化清单解析失败，已忽略", "err", err)
 		} else {
 			builtin.Merge(guard)
 			guard = builtin
 		}
 	}
 	for _, r := range guard.Rejected() {
-		logger.Printf("[保护] 条目 %s 被忽略: %s", r.ID, r.Reason)
+		logger.Warn("protect", "条目被忽略", "id", r.ID, "reason", r.Reason)
 	}
 
 	dlRoot := absPath(dir, cfg.Download.Dir)
@@ -186,12 +209,12 @@ func New(opts Options) (*App, error) {
 	// 不该阻止平台启动——面板仍要能用。
 	lics, err := license.Open(filepath.Join(dir, "licenses.json"))
 	if err != nil {
-		logger.Printf("[授权] 许可证文件不可用，按全部免费处理: %v", err)
+		logger.Warn("license", "许可证文件不可用，按全部免费处理", "err", err)
 		lics = nil
 	}
 	sess, err := session.Open(dir)
 	if err != nil {
-		logger.Printf("[登录] 会话模块不可用: %v", err)
+		logger.Warn("session", "会话模块不可用", "err", err)
 		sess = nil
 	}
 
@@ -201,7 +224,7 @@ func New(opts Options) (*App, error) {
 	if feed := strings.TrimSpace(cfg.Update.FeedURL); feed != "" {
 		exe, err := os.Executable()
 		if err != nil {
-			logger.Printf("[更新] 无法定位可执行文件，更新能力已关闭: %v", err)
+			logger.Warn("update", "无法定位可执行文件，更新能力已关闭", "err", err)
 		} else {
 			m, err := update.NewManager(update.Options{
 				FeedURL:        feed,
@@ -213,7 +236,7 @@ func New(opts Options) (*App, error) {
 				AllowDowngrade: cfg.Update.AllowDowngrade,
 			})
 			if err != nil {
-				logger.Printf("[更新] 装配失败，更新能力已关闭: %v", err)
+				logger.Warn("update", "装配失败，更新能力已关闭", "err", err)
 			} else {
 				upd = m
 			}
@@ -230,6 +253,7 @@ func New(opts Options) (*App, error) {
 		Renderer:  renderer,
 		Licenses:  lics,
 		Sessions:  sess,
+		Logs:      logs,
 		Modules:   opts.Modules,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
@@ -259,7 +283,7 @@ func New(opts Options) (*App, error) {
 	}
 
 	return &App{
-		opts: opts, cfg: st, lock: lock, logger: logger, guard: guard,
+		opts: opts, cfg: st, lock: lock, logger: logger, logs: logs, guard: guard,
 		dl: queue, hosts: hosts, pm: pm, upd: upd, renderer: renderer, srv: srv,
 	}, nil
 }
@@ -281,16 +305,16 @@ func (a *App) Run() error {
 	// 干净启动，也不要让插件与监听挂在半个新版本上。
 	if a.upd != nil {
 		if rec, err := a.upd.RecoverOnStart(ctx); err != nil {
-			log.Printf("[更新] %v", err)
+			a.logger.Error("update", "启动恢复检查失败", "err", err)
 		} else if rec.RolledBack {
-			log.Printf("[更新] 已回滚到 %s，原因：%s", rec.OldVersion, rec.Reason)
+			a.logger.Warn("update", "已回滚", "old_version", rec.OldVersion, "reason", rec.Reason)
 			if rec.Restart {
 				// 回滚只换了磁盘上的文件，内存里跑的还是失败的那个版本：
 				// 放锁、拉起恢复后的可执行文件、退出，让用户看到的是旧版本。
 				a.release()
 				_ = a.logger.Close()
 				if err := relaunch.Spawn("", restartDelay, os.Args[1:]); err != nil {
-					log.Printf("[更新] 回滚后重启失败，请手动启动: %v", err)
+					a.logger.Error("update", "回滚后重启失败，请手动启动", "err", err)
 					return err
 				}
 				return nil
@@ -301,12 +325,13 @@ func (a *App) Run() error {
 	// 配置变化（面板改的或手改文件的）统一在这里分发下去。
 	a.cfg.OnChange(func(c *config.Config, cause error) {
 		if cause != nil {
-			log.Printf("[配置] 外部改动被拒: %v", cause)
+			a.logger.Warn("config", "外部改动被拒", "err", cause)
 		}
 		if c == nil {
 			return
 		}
-		a.logger.Reconfigure(c.Log.Enabled, absPath(a.cfg.Dir(), c.Log.Dir), c.Log.MaxSizeMB, c.Log.KeepDays)
+		// 热更新走管理器：它同时更新自身记录的配置快照，供 Status() 与 /api/logs 读取。
+		a.logs.Reconfigure(c.Log.Enabled, absPath(a.cfg.Dir(), c.Log.Dir), c.Log.MaxSizeMB, c.Log.KeepDays, logx.ParseLevel(c.Log.Level))
 		// 共享根改了就地生效：插件下次启动进程时拿到新路径。
 		a.pm.SetPaths(a.cfg.Dir(), resolveShared(a.cfg.Dir(), c.SharedDir))
 		go a.pm.SyncConfig(ctx)
@@ -317,17 +342,17 @@ func (a *App) Run() error {
 	a.srv.SetAdminListen(a.admin)
 
 	a.srv.SetStop(func() {
-		log.Printf("[stop] 收到停止请求")
+		a.logger.Info("stop", "收到停止请求")
 		stop()
 	})
 	a.srv.SetRestart(func() {
-		log.Printf("[restart] 收到重启请求，启动看护进程后退出")
+		a.logger.Info("restart", "收到重启请求，启动看护进程后退出")
 		_ = a.logger.Close()
 		// 先把实例锁放掉：看护进程 5 秒后拉起新进程，锁文件还写着本进程 PID，
 		// 新进程会以为"已有实例在运行"而拒绝启动。
 		a.release()
 		if err := relaunch.Spawn(a.admin.Addr(), restartDelay, os.Args[1:]); err != nil {
-			log.Printf("[restart] 看护进程启动失败，放弃重启: %v", err)
+			a.logger.Error("restart", "看护进程启动失败，放弃重启", "err", err)
 			return
 		}
 		os.Exit(0)
@@ -340,7 +365,7 @@ func (a *App) Run() error {
 		}
 		if v := strings.TrimSpace(c.AdminListen); v != "" && v != a.admin.Addr() {
 			if err := a.admin.Swap(v); err != nil {
-				log.Printf("[监听] 配置里的 admin_listen %s 未能生效: %v", v, err)
+				a.logger.Warn("config", "配置里的 admin_listen 未能生效", "addr", v, "err", err)
 			}
 		}
 	})
@@ -362,30 +387,33 @@ func (a *App) Run() error {
 	// 能监听上就说明这次启动是健康的：写健康标记，清掉升级前留下的待决记录。
 	if a.upd != nil {
 		if err := a.upd.ConfirmHealthy(); err != nil {
-			log.Printf("[更新] 写健康确认失败: %v", err)
+			a.logger.Warn("update", "写健康确认失败", "err", err)
 		}
 		go a.autoCheckUpdate(ctx)
 	}
 
 	// 插件要逐个起进程探测，放到后台做，别挡住监听。
 	go func() {
+		// 兜底：扫描与常驻拉起里任何一处 panic 都不能把整个平台进程带走。
+		defer a.logger.Catch("plugin", "插件扫描与常驻服务拉起")
 		pctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 		if err := a.pm.Reload(pctx); err != nil {
-			log.Printf("[插件] 扫描 %s 失败: %v", a.pm.Root(), err)
+			a.logger.Error("plugin", "扫描失败", "root", a.pm.Root(), "err", err)
 		} else {
-			log.Printf("[插件] 已扫描 %s", a.pm.Root())
+			a.logger.Info("plugin", "已扫描", "root", a.pm.Root())
 		}
 		// 常驻插件在扫描之后统一拉起：它们的端口、反代都依赖清单里的 service 段。
 		a.pm.StartServices(pctx)
 	}()
 
-	log.Printf("%s %s 启动，控制台 %s，实例根 %s，共享根 %s",
-		a.opts.Name, a.opts.Version, a.admin.Addr(), a.cfg.Dir(),
-		resolveShared(a.cfg.Dir(), a.cfg.Snapshot().SharedDir))
+	a.logger.Info("app", "启动",
+		"name", a.opts.Name, "version", a.opts.Version,
+		"addr", a.admin.Addr(), "root", a.cfg.Dir(),
+		"shared", resolveShared(a.cfg.Dir(), a.cfg.Snapshot().SharedDir))
 	if !isLoopbackAddr(a.admin.Addr()) {
-		log.Printf("注意：控制台监听在 %s 不是本机回环地址，而管理接口（改配置、重启、插件、下载）没有鉴权，"+
-			"只应在可信网络里这样部署", a.admin.Addr())
+		a.logger.Warn("app", "控制台监听在非本机回环地址，管理接口没有鉴权，只应在可信网络里部署",
+			"addr", a.admin.Addr())
 	}
 
 	<-ctx.Done()
@@ -395,7 +423,7 @@ func (a *App) Run() error {
 	for _, m := range a.opts.Modules {
 		if c, ok := m.(httpserver.Closer); ok {
 			if err := c.Close(); err != nil {
-				log.Printf("[模块 %s] 收尾失败: %v", m.Name(), err)
+				a.logger.Warn("app", "模块收尾失败", "module", m.Name(), "err", err)
 			}
 		}
 	}
@@ -404,10 +432,10 @@ func (a *App) Run() error {
 	}
 	if a.dl != nil {
 		if err := a.dl.Close(); err != nil {
-			log.Printf("[下载] 收尾失败: %v", err)
+			a.logger.Error("download", "收尾失败", "err", err)
 		}
 	}
-	log.Print("已停止")
+	a.logger.Info("app", "已停止")
 	_ = a.logger.Close()
 	return nil
 }
@@ -417,6 +445,8 @@ func (a *App) Run() error {
 // 首次检查等到一次心跳之后再发：启动瞬间网络与磁盘都在忙，这时候失败一次
 // 会让人以为更新源坏了。之后按 check_interval_hours 走，配置改了下次就生效。
 func (a *App) autoCheckUpdate(ctx context.Context) {
+	// 兜底：后台检查循环 panic 不该把平台进程带走，记下来即可。
+	defer a.logger.Catch("update", "自动检查更新")
 	first := true
 	for {
 		c := a.cfg.Snapshot().Update
@@ -446,11 +476,11 @@ func (a *App) autoCheckUpdate(ctx context.Context) {
 		st, err := a.upd.Check(cctx)
 		cancel()
 		if err != nil {
-			log.Printf("[更新] 检查失败: %v", err)
+			a.logger.Warn("update", "检查失败", "err", err)
 			continue
 		}
 		if st.Available {
-			log.Printf("[更新] 发现新版本 %s（当前 %s），可在「关于」页下载", st.Latest, st.Current)
+			a.logger.Info("update", "发现新版本，可在「关于」页下载", "latest", st.Latest, "current", st.Current)
 		}
 	}
 }

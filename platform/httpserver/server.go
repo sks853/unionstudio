@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ import (
 	"unionstudio/platform/host"
 	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
+	"unionstudio/platform/logx"
 	"unionstudio/platform/plugin"
 	"unionstudio/platform/session"
 	"unionstudio/platform/update"
@@ -85,8 +87,10 @@ type Deps struct {
 	Renderer  *web.Renderer
 	// Licenses 是插件授权表；Sessions 是控制台登录会话。两者都可为 nil：
 	// 没有它们时对应能力整体不可用，其它接口照常工作。
-	Licenses  *license.Store
-	Sessions  *session.Manager
+	Licenses *license.Store
+	Sessions *session.Manager
+	// Logs 是平台运行日志管理器；为 nil 时 /api/logs 返回 501，其它接口照常工作。
+	Logs      *logx.Manager
 	Modules   []Module
 	Info      Info
 	StartedAt time.Time
@@ -107,6 +111,7 @@ type Server struct {
 	compiled  []string
 	licenses  *license.Store
 	sessions  *session.Manager
+	logs      *logx.Manager
 	renderer  *web.Renderer
 	modules   []Module
 	info      Info
@@ -143,6 +148,7 @@ func New(d Deps) *Server {
 		compiled:  d.Compiled,
 		licenses:  d.Licenses,
 		sessions:  d.Sessions,
+		logs:      d.Logs,
 		renderer:  d.Renderer,
 		modules:   d.Modules,
 		info:      d.Info,
@@ -182,6 +188,8 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("DELETE /api/licenses/{id}", s.handleLicenseClear)
 	mux.HandleFunc("GET /api/status", s.handleStatus)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
+	mux.HandleFunc("GET /api/logs", s.handleLogs)
+	mux.HandleFunc("POST /api/logs/clear", s.handleLogsClear)
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("POST /api/config", s.handlePostConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
@@ -213,11 +221,60 @@ func (s *Server) AdminHandler() http.Handler {
 	// 根路径用精确匹配 {$}：写成 "GET /" 会与 "/plugin/" 这类通配前缀冲突。
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	s.mountModules(mux)
-	// 登录中间件放在最外层：页面、/api、插件反代都走同一套判断。
+	// 恢复中间件包在 mux 外层：handler 或模块路由 panic 先被它兜住，记日志并回 500，
+	// 不崩进程；登录中间件再包在恢复中间件外面，未登录请求照常走鉴权判断。
 	if s.sessions != nil {
-		return s.sessions.Wrap(mux)
+		return s.sessions.Wrap(s.recoverMW(mux))
 	}
-	return mux
+	return s.recoverMW(mux)
+}
+
+// recoverMW 是最外层的 panic 恢复。包装的 ResponseWriter 必须透传 http.Flusher：
+// /api/events 是 SSE，Flusher 被包装层吃掉后，心跳与状态推送会一直缓冲到连接关闭。
+func (s *Server) recoverMW(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rw := &recoverWriter{ResponseWriter: w}
+		defer func() {
+			if v := recover(); v != nil {
+				stack := string(debug.Stack())
+				if s.logs != nil {
+					s.logs.Logger().Error("http", "请求处理 panic",
+						"method", r.Method, "path", r.URL.Path, "err", fmt.Sprint(v), "stack", stack)
+				} else {
+					// 没有日志管理器时退回标准库 logger，避免 panic 现场丢失。
+					s.logger.Printf("[http] panic %s %s: %v\n%s", r.Method, r.URL.Path, v, stack)
+				}
+				// 已经写过响应头就不能再补 500；没写过才回一份 JSON 错误。
+				if !rw.wroteHeader {
+					writeErr(w, http.StatusInternalServerError, "panic", "服务内部错误，详见平台日志")
+				}
+			}
+		}()
+		next.ServeHTTP(rw, r)
+	})
+}
+
+// recoverWriter 记录响应头是否已写出，并把 Flusher 能力透传给底层。
+type recoverWriter struct {
+	http.ResponseWriter
+	wroteHeader bool
+}
+
+func (rw *recoverWriter) WriteHeader(code int) {
+	rw.wroteHeader = true
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+func (rw *recoverWriter) Write(p []byte) (int, error) {
+	rw.wroteHeader = true
+	return rw.ResponseWriter.Write(p)
+}
+
+// Flush 透传底层 Flusher：SSE 靠它把每一行立即推给浏览器，包装层不能吃掉流式能力。
+func (rw *recoverWriter) Flush() {
+	if f, ok := rw.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // mountModules 把产品路由装进控制台的 mux。
@@ -291,7 +348,10 @@ type Status struct {
 	// SharedDir 是跨实例共享的数据根，解析后的绝对路径。
 	SharedDir string `json:"shared_dir"`
 	// LogRoot 是日志目录解析后的绝对路径；配置里存的是相对实例根的值。
-	LogRoot     string        `json:"log_root"`
+	LogRoot string `json:"log_root"`
+	// LogEnabled / LogLevel 是日志能力开关与当前级别，设置页据此展示日志状态。
+	LogEnabled  bool          `json:"log_enabled"`
+	LogLevel    string        `json:"log_level"`
 	AdminListen string        `json:"admin_listen"`
 	Modules     []string      `json:"modules"`
 	Plugins     PluginSummary `json:"plugins"`
@@ -343,6 +403,15 @@ func (s *Server) status() Status {
 		if !filepath.IsAbs(st.LogRoot) {
 			st.LogRoot = filepath.Join(s.st.Dir(), st.LogRoot)
 		}
+	}
+	// 日志开关与级别优先取管理器快照（热更新后立即反映）；没装管理器时回落配置值。
+	if s.logs != nil {
+		ls := s.logs.Status()
+		st.LogEnabled = ls.Enabled
+		st.LogLevel = ls.Level
+	} else {
+		st.LogEnabled = cfg.Log.Enabled
+		st.LogLevel = cfg.Log.Level
 	}
 	if !s.startedAt.IsZero() {
 		st.UptimeSec = int64(time.Since(s.startedAt).Seconds())
