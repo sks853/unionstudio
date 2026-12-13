@@ -1759,7 +1759,10 @@
     for (var i = 0; i < fields.length; i++) {
       var f = fields[i];
       var key = f.getAttribute('data-depends');
-      var sw = scope.querySelector('input[data-kind="switch"][data-key="' + key + '"]');
+      var sec = f.getAttribute('data-sec') || '';
+      // 必须连区块一起限定：auth 和 log 各有一个叫 enabled 的开关，
+      // 只按 key 找会拿到别人的开关，字段就永远灰着。
+      var sw = scope.querySelector('input[data-kind="switch"][data-sec="' + sec + '"][data-key="' + key + '"]');
       if (!sw) continue;
       var off = !sw.checked;
       f.disabled = off;
