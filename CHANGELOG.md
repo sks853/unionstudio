@@ -14,6 +14,36 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+这一版把平台自身的运行日志做成可管、可查的一块能力：分级、组件分类、按天落盘、内存回溯，设置页直接能看。
+
+### 新增
+
+- 日志引擎重写：`debug / info / warn / error` 四级，级别可热改；每条带组件名与键值字段，落盘为 JSON 行（`unionstudio-YYYY-MM-DD.jsonl`）；标准输出保留人类可读的单行格式。
+- 日志管理器 `platform/logx.Manager`：状态、文件列表（按天倒序、标记当前文件）、内存尾部查询、组件列表、按文件回读（最多回读尾部 8 MiB，`truncated` 标明不全）、清空（先关句柄再删，Windows 下才删得掉）。
+- 读取接口 `GET /api/logs`：`limit` 默认 200、上限 2000，支持 `level`、`comp`、`file`；返回开关、目录、级别、滚动与保留参数、组件列表、文件列表与条目。`POST /api/logs/clear` 清空当日文件与内存缓冲。
+- 设置页日志区新增级别下拉与「日志查看」面板：内存 / 文件切换、级别与条数筛选、手动刷新、页面可见时 3 秒自动刷新、停在底部时跟随最新、清空前确认。七语言各补词条。
+
+### 变更
+
+- 平台内 26 处 `log.Printf` 全部换成带组件名的结构化调用（app / config / plugin / update / download / restart / stop / protect / license / session / log），插件扫描与更新检查 goroutine 加 panic 兜底。
+- `/api/status` 增加 `log_enabled` 与 `log_level`。
+- 配置新增 `log.level`，空值按 info；`Default / ApplyDefaults / Validate` 同步，老配置自动补齐。
+
+### 修复
+
+- `Tail` 先截断再过滤导致按组件查询丢记录，改为从新到旧取满再翻转。
+- 清空按后缀匹配会误删日志目录里其它 `*.jsonl`，统一要求 `unionstudio-` 前缀。
+- 超长 Windows 路径被当成令牌打码，反斜杠计入分隔符。
+- `error` 字段被 JSON 编成 `{}`，改为 `.Error()` 字符串。
+- 非日志后缀文件名返回 500，改为 400 `bad_file`，并加文件名白名单挡目录穿越。
+
+### 安全
+
+- 最外层 panic 恢复中间件：记录 error 日志（method / path / err / stack），未写响应头时回 500 JSON，并透传 `http.Flusher`，SSE 不受影响。
+- 日志字段按键名脱敏（password / token / secret / cookie / authorization 等），形似令牌的值一律打码。
+
 ## [0.3.0] - 2026-12-13
 
 这一版把平台从「能跑」推到「能被产品与插件完整使用」：路径选择、授权验证、登录会话三块基础能力补齐，监听面收敛到只剩控制台，控制台按 USN 骨架重做。
