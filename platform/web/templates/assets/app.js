@@ -1423,12 +1423,11 @@
     var levelSel = document.getElementById('lg-level');
     var fileSel = document.getElementById('lg-file');
     var limitSel = document.getElementById('lg-limit');
-    var refreshBtn = document.getElementById('lg-refresh');
     var clearBtn = document.getElementById('lg-clear');
-    var autoBox = document.getElementById('lg-auto');
     // 日志页用自己的横幅，设置页用顶部那条：两处都可能承载错误提示。
     var errorBox = document.getElementById('lg-error') || document.getElementById('st-error');
-    var autoTimer = null;
+    // 页面在可见时固定按这个节奏拉一次：没有人会每三秒点一次刷新。
+    var AUTO_MS = 3000;
 
     function showError(msg) {
       if (!errorBox) return;
@@ -1522,7 +1521,7 @@
     }
 
     async function load() {
-      // 后台标签页不发请求，切回可见时由下一次定时或手动刷新补上。
+      // 后台标签页不发请求；切回可见时立刻补一次，再回到定时节奏。
       if (document.visibilityState !== 'visible') return;
       try {
         var data = await api(queryUrl());
@@ -1531,14 +1530,9 @@
       } catch (e) { showError(e.message); }
     }
 
-    function stopAuto() {
-      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
-    }
-
     levelSel.addEventListener('change', load);
     fileSel.addEventListener('change', load);
     limitSel.addEventListener('change', load);
-    refreshBtn.addEventListener('click', load);
 
     clearBtn.addEventListener('click', async function () {
       if (!window.confirm(t('settings.log.clear_confirm'))) return;
@@ -1548,17 +1542,17 @@
       } catch (e) { showError(e.message); }
     });
 
-    autoBox.addEventListener('change', function () {
-      stopAuto();
-      if (autoBox.checked) autoTimer = setInterval(load, 3000);
-    });
-
     var toSettings = document.getElementById('lg-to-settings');
     if (toSettings) {
       toSettings.addEventListener('click', function () { window.location.href = '/p/settings'; });
     }
 
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') load();
+    });
+
     load();
+    setInterval(load, AUTO_MS);
   }
 
   function initSettings() {
@@ -1606,6 +1600,7 @@
       if (!document.getElementById('st-auth-enabled')) return;
       try {
         var a = await api('/api/auth');
+        authState = a;
         setChecked('st-auth-enabled', !!a.enabled);
         setValue('st-auth-user', a.user || '');
         setValue('st-auth-ttl', Math.round((a.session_ttl_sec || 0) / 60) || 720);
@@ -1616,27 +1611,59 @@
       } catch (_) { /* 登录模块缺失时整块静默：能力不在，不该在界面上留个红条 */ }
     }
 
-    var saveAuthBtn = document.getElementById('st-save-auth');
-    if (saveAuthBtn) {
-      saveAuthBtn.addEventListener('click', async function () {
-        var body = {
-          enabled: document.getElementById('st-auth-enabled').checked,
-          user: document.getElementById('st-auth-user').value.trim(),
-          session_ttl_sec: Math.max(1, num('st-auth-ttl', 720)) * 60
-        };
-        var pass = document.getElementById('st-auth-pass').value;
-        if (pass) body.password = pass;
-        try {
-          await api('/api/auth', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-          });
-          hideError();
-          await loadAuth();
-        } catch (e) { showError(e.message); }
-      });
+    // 改动即保存：这两块不再有「保存」按钮。开关与下拉立刻提交；
+    // 文本与数字等 change（失焦）后 400ms 再提交，避免把打到一半的值写进配置。
+    var SAVE_DELAY = 400;
+    var authState = { enabled: false, has_password: false };
+
+    function debounce(fn, ms) {
+      var timer = null;
+      return function () {
+        clearTimeout(timer);
+        timer = setTimeout(fn, ms);
+      };
     }
+
+    // 登录这块的唯一提交口：所有字段的变化都走这里，保证不会出现
+    // 「已启用但没有密码」这种半截配置。enable 且无可用密码时只展开输入区。
+    async function saveAuthNow() {
+      var enabledBox = document.getElementById('st-auth-enabled');
+      if (!enabledBox) return;
+      var passInput = document.getElementById('st-auth-pass');
+      var pass = passInput ? passInput.value : '';
+      if (enabledBox.checked && !authState.has_password && pass.length < 6) {
+        if (!pass && passInput) passInput.focus();
+        return;
+      }
+      var body = {
+        enabled: enabledBox.checked,
+        user: document.getElementById('st-auth-user').value.trim(),
+        session_ttl_sec: Math.max(1, num('st-auth-ttl', 720)) * 60
+      };
+      if (pass.length >= 6) body.password = pass;
+      try {
+        var r = await api('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        hideError();
+        if (r && r.auth) authState = r.auth;
+        // 保存成功后密码框清空、占位改回「留空表示不修改」：密码不该停在页面上。
+        await loadAuth();
+        pollStatus();
+      } catch (e) { showError(e.message); }
+    }
+
+    var saveAuthSoon = debounce(saveAuthNow, SAVE_DELAY);
+    ['st-auth-enabled', 'st-auth-pass'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.addEventListener('change', saveAuthNow);
+    });
+    ['st-auth-user', 'st-auth-ttl'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.addEventListener('change', saveAuthSoon);
+    });
 
     // 以加载到的配置为基线，只覆盖改动的段落；其余段落原样带回。
     function postConfig(patch) {
@@ -1658,25 +1685,43 @@
       return isNaN(v) ? fallback : v;
     }
 
-    var saveLog = document.getElementById('st-save-log');
-    if (saveLog) {
-      saveLog.addEventListener('click', async function () {
-        try {
-          await postConfig({
-            log: {
-              enabled: document.getElementById('st-log-enabled').checked,
-              dir: (draft && draft.log && draft.log.dir) || 'logs',
-              max_size_mb: num('st-log-size', 0),
-              keep_days: num('st-log-days', 0),
-              level: document.getElementById('st-log-level').value
-            }
-          });
-          hideError();
-          await load();
-          pollStatus();
-        } catch (e) { showError(e.message); }
-      });
+    // 日志参数同样改动即保存：开关/级别立刻提交，数字失焦后防抖提交。
+    async function saveLogNow() {
+      var enabledBox = document.getElementById('st-log-enabled');
+      // 基线还没拉回来时不要提交：整份回写会把别的段落冲成空值。
+      if (!enabledBox || !draft) return;
+      try {
+        await postConfig({
+          log: {
+            enabled: enabledBox.checked,
+            dir: (draft && draft.log && draft.log.dir) || 'logs',
+            max_size_mb: num('st-log-size', 0),
+            keep_days: num('st-log-days', 0),
+            level: document.getElementById('st-log-level').value
+          }
+        });
+        hideError();
+        // 不重新拉整份配置：那会把用户正在编辑的其它字段冲掉，
+        // 只把提交成功的这一段同步回基线，供下一次整份回写使用。
+        if (draft && draft.log) {
+          draft.log.enabled = enabledBox.checked;
+          draft.log.max_size_mb = num('st-log-size', 0);
+          draft.log.keep_days = num('st-log-days', 0);
+          draft.log.level = document.getElementById('st-log-level').value;
+        }
+        pollStatus();
+      } catch (e) { showError(e.message); }
     }
+
+    var saveLogSoon = debounce(saveLogNow, SAVE_DELAY);
+    ['st-log-enabled', 'st-log-level'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.addEventListener('change', saveLogNow);
+    });
+    ['st-log-size', 'st-log-days'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) n.addEventListener('change', saveLogSoon);
+    });
 
 
     // 控制台地址与目录的编辑弹层：单项修改，确认后整份配置提交。
@@ -1705,8 +1750,26 @@
       var input = document.createElement('input');
       input.type = 'text';
       input.value = current || '';
+      // 单项提交：目录选择器选完即走这里，手填的值由底部按钮确认。
+      async function submitEdit(v) {
+        if (!v) { errBox.textContent = t('common.required'); return; }
+        var patch = {};
+        if (kind === 'admin') patch.admin_listen = v;
+        else if (kind === 'logdir') patch.log_dir = v;
+        else patch.dl_dir = v;
+        try {
+          await postConfig(patch);
+          closeModal();
+          hideError();
+          await load();
+          pollStatus();
+        } catch (e) {
+          errBox.textContent = e.message;
+        }
+      }
+
       if (kind !== 'admin' && window.USPicker) {
-        // 目录不靠手打：平台自带本机目录选择器，选中即回填。
+        // 目录不靠手打：平台自带本机目录选择器，选中即回填并直接保存。
         var row = el('div', 'btnrow');
         row.style.justifyContent = 'space-between';
         row.style.gap = '10px';
@@ -1717,7 +1780,10 @@
         browse.textContent = t('settings.browse');
         browse.addEventListener('click', async function () {
           var r = await window.USPicker.pickDir({ title: labels[kind], start: input.value.trim() });
-          if (r && r.paths && r.paths.length) input.value = r.paths[0];
+          if (r && r.paths && r.paths.length) {
+            input.value = r.paths[0];
+            await submitEdit(r.paths[0].trim());
+          }
         });
         row.appendChild(browse);
         label.appendChild(row);
@@ -1737,24 +1803,8 @@
       var saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'primary';
-      saveBtn.textContent = t('common.save');
-      saveBtn.addEventListener('click', async function () {
-        var v = input.value.trim();
-        if (!v) { errBox.textContent = t('common.required'); return; }
-        var patch = {};
-        if (kind === 'admin') patch.admin_listen = v;
-        else if (kind === 'logdir') patch.log_dir = v;
-        else patch.dl_dir = v;
-        try {
-          await postConfig(patch);
-          closeModal();
-          hideError();
-          await load();
-          pollStatus();
-        } catch (e) {
-          errBox.textContent = e.message;
-        }
-      });
+      saveBtn.textContent = t('common.ok');
+      saveBtn.addEventListener('click', function () { submitEdit(input.value.trim()); });
 
       var cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
