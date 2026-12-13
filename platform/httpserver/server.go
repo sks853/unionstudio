@@ -117,6 +117,7 @@ type Server struct {
 	logs      *logx.Manager
 	notes     *notify.Manager
 	renderer  *web.Renderer
+	settings  *web.Settings
 	modules   []Module
 	info      Info
 	startedAt time.Time
@@ -143,7 +144,7 @@ func New(d Deps) *Server {
 	if logger == nil {
 		logger = log.Default()
 	}
-	return &Server{
+	st := &Server{
 		st:        d.Store,
 		pm:        d.Plugins,
 		dl:        d.Downloads,
@@ -161,6 +162,9 @@ func New(d Deps) *Server {
 		sharedDir: d.SharedDir,
 		logger:    logger,
 	}
+	// 设置页归内核：内建区块在这里一次注册，产品与插件之后只能追加。
+	st.initSettings()
+	return st
 }
 
 // SetAdminListen 注入控制台监听。
@@ -197,8 +201,8 @@ func (s *Server) AdminHandler() http.Handler {
 	// 产品（USN 等）用同样一行就能获得同一套端点。
 	logx.Mount(mux, s.logs)
 	notify.Mount(mux, s.notes)
-	// 设置页的保存端点同样来自平台：挂载时只取 Save 与 SaveURL，字段值每次渲染时现组。
-	web.MountSettings(mux, s.settingsPage())
+	// 设置页的保存端点归内核：全进程只有一个，按区块分派给区块的拥有者。
+	s.settings.Mount(mux, "/api/settings")
 	mux.HandleFunc("GET /api/config", s.handleGetConfig)
 	mux.HandleFunc("POST /api/config", s.handlePostConfig)
 	mux.HandleFunc("GET /api/config/export", s.handleExportConfig)
@@ -338,10 +342,10 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	// 页面数据只有设置页需要：字段与当前值都由产品声明，平台负责画。
+	// 页面数据只有设置页需要：区块由内核注册、产品与插件追加，平台负责画。
 	var data any
 	if id == web.PageSettings {
-		data = s.settingsPage()
+		data = s.settings.Page()
 	}
 	if err := s.renderer.Render(w, web.Request{
 		PageID:  id,

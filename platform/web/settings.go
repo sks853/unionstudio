@@ -1,15 +1,17 @@
-// 设置页的通用形状：产品只声明「数据 + schema + 保存端点」。
+// 设置页归内核所有：内核注册自己的区块，产品与插件只追加区块。
 //
-// 页面 HTML、渲染与「改动即保存」的交互都在平台这一份实现里；
-// 产品（US、USN 以及后续产品）不再自带设置页模板，也不写保存脚本。
+// 页面 HTML、渲染、保存端点与「改动即保存」的交互都在这一份实现里；
+// 谁拥有哪个区块，谁就提供该区块的保存函数。不存在「整页交给产品声明」这条路。
 package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Kind 是字段的控件类型。取值与模板、app.js 里的 data-kind 一一对应。
@@ -85,12 +87,13 @@ func (s Section) Views() []fieldView {
 	return out
 }
 
-// SettingsPage 是一份完整的设置页描述。
+// SettingsPage 是一份可直接渲染的设置页视图：区块的当前值已组装好。
 type SettingsPage struct {
 	Sections []Section
-	// SaveURL 是保存端点，默认 /api/settings；只有产品确实需要别名时才改。
+	// SaveURL 是保存端点，默认 /api/settings；只有确实需要别名时才改。
 	SaveURL string
-	// Save 收到「哪个区块的哪些字段变成了什么值」。平台保证一次只带改动过的字段。
+	// Deprecated: 整页只有一个保存回调的旧形状，仅为尚未迁移的产品保留。
+	// 新代码用 Settings 注册区块，一个区块一个保存函数。
 	Save func(section string, changes map[string]any) error
 }
 
@@ -119,6 +122,22 @@ func (p *SettingsPage) column(n int) []Section {
 	return out
 }
 
+// Settings 是设置页的唯一所有者：区块按注册顺序排列，值在渲染时现算。
+//
+// 注册的是「怎么组装这个区块」，不是一份快照：配置在运行中变了，下一页
+// 自然就是新值，不需要谁去刷新缓存。
+type Settings struct {
+	mu      sync.RWMutex
+	entries []sectionEntry
+	index   map[string]int
+}
+
+type sectionEntry struct {
+	id    string
+	build func() Section
+	save  func(changes map[string]any) error
+}
+
 // settingRequest 是 POST /api/settings 的请求体。
 type settingRequest struct {
 	Section string         `json:"section"`
@@ -132,41 +151,146 @@ type settingErr struct {
 	} `json:"error"`
 }
 
-// MountSettings 把保存端点挂到 mux 上。
-//
-// 两个产品都只写这一行，路由实现不落进产品：路径固定 /api/settings，
-// 保存逻辑由 SettingsPage.Save 提供。
-func MountSettings(mux *http.ServeMux, page *SettingsPage) {
-	mux.HandleFunc("POST "+page.URL(), func(w http.ResponseWriter, r *http.Request) {
-		raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-		if err != nil {
-			writeSettingErr(w, http.StatusBadRequest, "read_failed", err.Error())
+// NewSettings 建一个空注册表。
+func NewSettings() *Settings {
+	return &Settings{index: make(map[string]int)}
+}
+
+// Add 注册一个字段值固定的区块。
+func (s *Settings) Add(sec Section, save func(changes map[string]any) error) error {
+	id := strings.TrimSpace(sec.ID)
+	if id == "" {
+		return fmt.Errorf("设置区块缺少 ID")
+	}
+	return s.AddFunc(id, func() Section { return sec }, save)
+}
+
+// AddFunc 注册一个动态区块：build 在每次渲染时调用，返回该区块的当前值。
+func (s *Settings) AddFunc(id string, build func() Section, save func(changes map[string]any) error) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fmt.Errorf("设置区块缺少 ID")
+	}
+	if build == nil {
+		return fmt.Errorf("设置区块 %s 缺少组装函数", id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.index == nil {
+		s.index = make(map[string]int)
+	}
+	if _, dup := s.index[id]; dup {
+		return fmt.Errorf("设置区块 %s 重复注册", id)
+	}
+	s.index[id] = len(s.entries)
+	s.entries = append(s.entries, sectionEntry{id: id, build: build, save: save})
+	return nil
+}
+
+// Sections 按注册顺序组装当前所有区块。
+func (s *Settings) Sections() []Section {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	entries := append([]sectionEntry(nil), s.entries...)
+	s.mu.RUnlock()
+	out := make([]Section, 0, len(entries))
+	for _, e := range entries {
+		sec := e.build()
+		// 以注册名为准：组装函数把 ID 写错时，保存请求仍然能落到正确区块。
+		sec.ID = e.id
+		out = append(out, sec)
+	}
+	return out
+}
+
+// Page 返回可直接交给模板的视图。
+func (s *Settings) Page() *SettingsPage {
+	return &SettingsPage{Sections: s.Sections()}
+}
+
+// Save 把一次改动分派给所属区块的保存函数；未知区块直接报错。
+func (s *Settings) Save(section string, changes map[string]any) error {
+	section = strings.TrimSpace(section)
+	s.mu.RLock()
+	i, ok := s.index[section]
+	var e sectionEntry
+	if ok {
+		e = s.entries[i]
+	}
+	s.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("未知设置区块: %s", section)
+	}
+	if e.save == nil {
+		return fmt.Errorf("设置区块 %s 没有保存实现", section)
+	}
+	return e.save(changes)
+}
+
+// Mount 挂保存端点。一个进程只应挂一次。
+func (s *Settings) Mount(mux *http.ServeMux, path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		path = "/api/settings"
+	}
+	mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+		in, ok := readSettingRequest(w, r)
+		if !ok {
 			return
 		}
-		var in settingRequest
-		if err := json.Unmarshal(raw, &in); err != nil {
-			writeSettingErr(w, http.StatusBadRequest, "bad_json", "请求体不是合法的 JSON")
-			return
-		}
-		in.Section = strings.TrimSpace(in.Section)
-		if in.Section == "" {
-			writeSettingErr(w, http.StatusBadRequest, "bad_section", "缺少设置区块名")
-			return
-		}
-		if len(in.Changes) == 0 {
-			writeSettingErr(w, http.StatusBadRequest, "empty_changes", "没有要保存的字段")
-			return
-		}
-		if page.Save == nil {
-			writeSettingErr(w, http.StatusNotImplemented, "save_off", "本页没有接保存回调")
-			return
-		}
-		if err := page.Save(in.Section, in.Changes); err != nil {
+		if err := s.Save(in.Section, in.Changes); err != nil {
 			writeSettingErr(w, http.StatusBadRequest, "save_failed", err.Error())
 			return
 		}
 		writeSettingJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
+}
+
+// MountSettings 是旧形状的兼容层：整页一个保存回调。
+//
+// Deprecated: 新代码用 NewSettings + AddFunc + Mount；产品与插件只追加区块，
+// 不再构造整页。
+func MountSettings(mux *http.ServeMux, page *SettingsPage) {
+	if page == nil {
+		return
+	}
+	reg := NewSettings()
+	for _, sec := range page.Sections {
+		sec := sec
+		_ = reg.Add(sec, func(changes map[string]any) error {
+			if page.Save == nil {
+				return fmt.Errorf("本页没有接保存回调")
+			}
+			return page.Save(sec.ID, changes)
+		})
+	}
+	reg.Mount(mux, page.URL())
+}
+
+// readSettingRequest 解析并校验 POST /api/settings 的请求体。
+func readSettingRequest(w http.ResponseWriter, r *http.Request) (settingRequest, bool) {
+	var in settingRequest
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeSettingErr(w, http.StatusBadRequest, "read_failed", err.Error())
+		return in, false
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		writeSettingErr(w, http.StatusBadRequest, "bad_json", "请求体不是合法的 JSON")
+		return in, false
+	}
+	in.Section = strings.TrimSpace(in.Section)
+	if in.Section == "" {
+		writeSettingErr(w, http.StatusBadRequest, "bad_section", "缺少设置区块名")
+		return in, false
+	}
+	if len(in.Changes) == 0 {
+		writeSettingErr(w, http.StatusBadRequest, "empty_changes", "没有要保存的字段")
+		return in, false
+	}
+	return in, true
 }
 
 func writeSettingJSON(w http.ResponseWriter, code int, v any) {
