@@ -482,7 +482,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
           tree.appendChild(row(r.entry, r.depth, r.node));
         });
         // 展开后是空的：补一行淡字，别让人以为还没加载。
+        // 只选文件夹时列表本来就把文件滤掉了，"空"不代表真没有东西，这行反而误导。
         shown.forEach(function (r) {
+          if (S.opts.select === 'dir') return;
           if (!r.entry.dir || !r.node.open || !r.node.loaded || r.node.children.length) return;
           var anchor = tree.querySelector('[data-path="' + cssEsc(r.entry.path) + '"]');
           if (!anchor) return;
