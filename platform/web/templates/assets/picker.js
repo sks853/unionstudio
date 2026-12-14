@@ -1,7 +1,8 @@
 /* 路径选择器：平台的通用基础能力，插件与产品页面都调它，不各自造弹窗。
  *
  * 两种目标：
- *   local  —— 浏览"服务端这台机器"。目录由后端 /api/fs 列，前端只负责画。
+ *   local  —— 浏览"服务端这台机器"。树本体是 USExplorer（资源管理器面板），
+ *             选择器只负责把它放进弹层、加取消/确定与扩展名过滤。
  *   remote —— 浏览"访问者自己的这台机器"。浏览器的安全模型不允许读到绝对路径，
  *             所以只能用原生文件选择框；需要内容时上传回服务端拿绝对路径。
  *
@@ -58,9 +59,10 @@
 
   // ---------- 本地选择器 ----------
 
-  var box = null;   // 懒建的弹层
-  var st = null;    // 当前会话状态
+  var box = null;       // 懒建的弹层
+  var st = null;        // 当前会话状态
   var keyHandler = null;
+  var ex = null;        // 当前的资源管理器实例
 
   function build() {
     var root = el('div', 'us-pk');
@@ -68,17 +70,11 @@
     root.innerHTML =
       '<div class="us-pk-box" role="dialog" aria-modal="true">' +
       '  <div class="us-pk-head"><b id="us-pk-title"></b><span class="spacer"></span>' +
-      '    <button type="button" class="mini ghost" data-act="close" aria-label="close">✕</button></div>' +
-      '  <div class="us-pk-bar">' +
-      '    <button type="button" class="mini ghost" data-act="up" title="↑">↑</button>' +
-      '    <input class="us-pk-path mono" spellcheck="false" autocomplete="off">' +
-      '    <button type="button" class="mini ghost" data-act="go"></button>' +
       '    <select class="us-pk-filter" hidden></select>' +
-      '  </div>' +
-      '  <div class="us-pk-list"></div>' +
+      '    <button type="button" class="mini ghost" data-act="close" aria-label="close">✕</button></div>' +
+      '  <div class="us-pk-body"></div>' +
       '  <div class="us-pk-foot"><span class="us-pk-sel"></span><span class="spacer"></span>' +
-      '    <button type="button" class="mini ghost" data-act="cancel"></button>' +
-      '    <button type="button" class="mini primary" data-act="ok"></button></div>' +
+      '    <button type="button" class="mini ghost" data-act="cancel"></button></div>' +
       '</div>';
     document.body.appendChild(root);
 
@@ -88,11 +84,6 @@
       if (act) { onAct(act, ev); return; }
       if (t === root) close(null);
     });
-    root.querySelector('.us-pk-path').addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); load(this.value.trim()); }
-      if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
-    });
-    root.querySelector('.us-pk-filter').addEventListener('change', function () { load(st.path); });
     return root;
   }
 
@@ -101,187 +92,45 @@
     return {
       root: box,
       title: box.querySelector('#us-pk-title'),
-      path: box.querySelector('.us-pk-path'),
       filter: box.querySelector('.us-pk-filter'),
-      list: box.querySelector('.us-pk-list'),
+      body: box.querySelector('.us-pk-body'),
       sel: box.querySelector('.us-pk-sel'),
-      up: box.querySelector('[data-act="up"]'),
-      go: box.querySelector('[data-act="go"]'),
-      ok: box.querySelector('[data-act="ok"]'),
       cancel: box.querySelector('[data-act="cancel"]')
     };
   }
 
-  function onAct(act, ev) {
+  function onAct(act) {
     if (!st) return;
     if (act === 'close' || act === 'cancel') return close(null);
-    if (act === 'ok') return commit();
-    if (act === 'up') return st.parent ? load(st.parent) : load('');
-    if (act === 'go') return load(ui().path.value.trim());
-    if (act === 'enter') {
-      var row = ev.target.closest ? ev.target.closest('.us-pk-row') : null;
-      if (row && row.dataset.dir === '1') load(row.dataset.path);
-      return;
-    }
   }
 
-  function load(path) {
-    if (!st) return Promise.resolve();
-    var u = ui();
-    var q = ['path=' + encodeURIComponent(path || '')];
-    // 只选目录时让后端直接过滤掉文件，前端不必再筛一遍。
-    q.push('mode=' + (st.opts.mode === 'dir' ? 'dir' : 'both'));
-    if (st.ext) q.push('ext=' + encodeURIComponent(st.ext));
-    q.push('limit=2000');
-
-    u.list.textContent = '';
-    u.list.appendChild(el('div', 'us-pk-empty', T('picker.loading', '正在读取…')));
-
-    return api('/api/fs?' + q.join('&')).then(function (d) {
-      if (!st) return;
-      st.path = d.path || '';
-      st.parent = d.parent || '';
-      st.roots = d.roots || [];
-      st.entries = d.entries || [];
-      u.path.value = st.path;
-      render(d);
-    }).catch(function (e) {
-      u.list.textContent = '';
-      u.list.appendChild(el('div', 'us-pk-warn', String(e.message || e)));
-    });
-  }
-
-  function render(d) {
-    var u = ui();
-    var list = u.list;
-    list.textContent = '';
-
-    if (st.roots.length) {
-      var rw = el('div', 'us-pk-roots');
-      st.roots.forEach(function (r) {
-        var b = el('button', 'us-pk-root', r.name || r.path);
-        b.type = 'button';
-        b.addEventListener('click', function () { load(r.path); });
-        rw.appendChild(b);
-      });
-      list.appendChild(rw);
-    }
-
-    if (!st.entries.length && !st.roots.length) {
-      list.appendChild(el('div', 'us-pk-empty', T('picker.empty', '此目录没有可选项')));
-    }
-
-    st.entries.forEach(function (e) {
-      var row = el('div', 'us-pk-row');
-      row.dataset.path = e.path;
-      row.dataset.dir = e.dir ? '1' : '0';
-      if (st.sel.has(e.path)) row.classList.add('on');
-
-      var ico = el('span', 'ico', e.dir ? '▸' : '·');
-      var nm = el('span', 'nm', e.name);
-      var sz = el('span', 'sz', e.dir ? '' : fmtSize(e.size));
-      row.appendChild(ico);
-      row.appendChild(nm);
-      row.appendChild(sz);
-      if (e.dir) {
-        var go = el('span', 'go', '›');
-        go.setAttribute('data-act', 'enter');
-        row.appendChild(go);
-      }
-
-      row.addEventListener('click', function (ev) {
-        if (ev.target.getAttribute && ev.target.getAttribute('data-act') === 'enter') return;
-        toggle(e);
-      });
-      if (e.dir) {
-        row.addEventListener('dblclick', function () { load(e.path); });
-      } else {
-        row.addEventListener('dblclick', function () { toggle(e); commit(); });
-      }
-      list.appendChild(row);
-    });
-
-    if (d.truncated) {
-      list.appendChild(el('div', 'us-pk-warn', T('picker.truncated', '条目过多，只显示前 2000 项')));
-    }
-    paintSel();
-  }
-
-  function toggle(e) {
-    if (!st.multiple) st.sel.clear();
-    if (st.sel.has(e.path)) st.sel.delete(e.path);
-    else st.sel.set(e.path, e);
-    // 单选时用点选直接替换，视觉上不需要再逐个取消。
-    Array.prototype.forEach.call(ui().list.querySelectorAll('.us-pk-row'), function (r) {
-      r.classList.toggle('on', st.sel.has(r.dataset.path));
-    });
-    paintSel();
-  }
-
-  function paintSel() {
-    var u = ui();
-    var n = st.sel.size;
-    u.sel.innerHTML = '';
-    if (!n) {
-      u.sel.textContent = st.opts.mode === 'dir'
-        ? T('picker.hint.current', '未选择时取当前目录')
-        : T('picker.hint.none', '未选择');
-      return;
-    }
-    var one = n === 1 ? Array.from(st.sel.values())[0] : null;
-    u.sel.innerHTML = '<span>' + T('picker.selected', '已选') + ' <b>' + n + '</b>' +
-      (one ? ' · ' + escapeHtml(one.name) : '') + '</span>';
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function commit() {
-    if (!st) return;
-    var paths = Array.from(st.sel.keys());
-    if (!paths.length) {
-      // 选目录：没点具体目录就取当前目录，符合"进到哪儿就是哪儿"的直觉。
-      if (st.opts.mode === 'dir' && st.path) paths = [st.path];
-      else return;
-    }
-    var entries = paths.map(function (p) { return st.sel.get(p) || { path: p, name: p, dir: true }; });
-    close({ target: 'local', mode: st.opts.mode, paths: paths, entries: entries });
-  }
-
-  function close(result) {
-    if (!st) return;
-    var done = st.resolve;
-    st = null;
-    if (box) box.hidden = true;
-    if (keyHandler) { document.removeEventListener('keydown', keyHandler, true); keyHandler = null; }
-    if (done) done(result);
+  // 选择器的数据源：平台资源管理器 + 选择器自己的扩展名/目录过滤。
+  function pickAdapter(o) {
+    return {
+      list: function (path) {
+        var q = ['path=' + encodeURIComponent(path || '')];
+        q.push('mode=' + (o.mode === 'dir' ? 'dir' : 'both'));
+        if (o.ext) q.push('ext=' + encodeURIComponent(o.ext));
+        q.push('limit=2000');
+        return api('/api/fs?' + q.join('&'));
+      },
+      op: function () { return Promise.reject(new Error(T('picker.readonly', '这里只读'))); }
+    };
   }
 
   function openLocal(opts) {
     var u = ui();
-    st = {
-      opts: opts,
-      multiple: !!opts.multiple,
-      ext: '',
-      path: '',
-      parent: '',
-      roots: [],
-      entries: [],
-      sel: new Map(),
-      resolve: null
-    };
+    st = { opts: opts, ext: '', resolve: null };
+
     u.title.textContent = opts.title || (opts.mode === 'dir'
       ? T('picker.title.dir', '选择文件夹')
       : T('picker.title.file', '选择文件'));
-    u.go.textContent = T('picker.go', '转到');
     u.cancel.textContent = T('picker.cancel', '取消');
-    u.ok.textContent = T('picker.ok', '确定');
-    u.up.disabled = false;
+    u.sel.textContent = opts.mode === 'dir'
+      ? T('picker.hint.current', '未选择时取当前目录')
+      : T('picker.hint.none', '未选择');
 
-    // 扩展名过滤：filters 里每项 {name, ext:[...]}，合成一个下拉，改变时重查。
+    // 扩展名过滤：filters 里每项 {name, ext:[...]}，合成一个下拉，改变时重挂树。
     if (opts.filters && opts.filters.length) {
       u.filter.hidden = false;
       u.filter.textContent = '';
@@ -297,7 +146,7 @@
       u.filter.onchange = function () {
         var i = u.filter.value;
         st.ext = i === '' ? '' : ((opts.filters[+i].ext || []).join(','));
-        load(st.path);
+        mountExplorer(opts.start || '');
       };
     } else {
       u.filter.hidden = true;
@@ -307,14 +156,56 @@
     keyHandler = function (ev) {
       if (!st) return;
       if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
-      else if (ev.key === 'Enter' && document.activeElement !== u.path) { ev.preventDefault(); commit(); }
     };
     document.addEventListener('keydown', keyHandler, true);
 
-    return new Promise(function (res) {
-      st.resolve = res;
-      load(opts.start || '');
+    var p = new Promise(function (res) { st.resolve = res; });
+    mountExplorer(opts.start || '');
+    return p;
+  }
+
+  function mountExplorer(start) {
+    var u = ui();
+    if (ex) { ex.destroy(); ex = null; }
+    u.body.textContent = '';
+    ex = window.USExplorer.mount(u.body, {
+      adapter: pickAdapter({ mode: st.opts.mode, ext: st.ext }),
+      mode: 'pick',
+      // 选择器不锁范围：它本来就要能挑到别的磁盘。
+      select: st.opts.mode === 'dir' ? 'dir' : 'any',
+      multiple: !!st.opts.multiple,
+      writable: false,
+      addressBar: true,
+      start: start || '',
+      title: T('picker.title.browse', '浏览'),
+      accept: st.opts.accept,
+      onSelect: function (paths) {
+        u.sel.textContent = paths.length
+          ? T('picker.selected', '已选') + ' ' + paths.length + ' · ' + (paths[0].name || '')
+          : (st.opts.mode === 'dir' ? T('picker.hint.current', '未选择时取当前目录') : T('picker.hint.none', '未选择'));
+      },
+      onPick: function (entries) {
+        var paths = entries.map(function (e) { return e.path; });
+        if (!paths.length) return;
+        close({ target: 'local', mode: st.opts.mode, paths: paths, entries: entries });
+      },
+      onOpen: function (entry) {
+        // 文件双击就是"选它并确定"，省一次点确定。
+        if (st.opts.mode !== 'dir') {
+          close({ target: 'local', mode: st.opts.mode, paths: [entry.path], entries: [entry] });
+        }
+      }
     });
+  }
+
+  function close(result) {
+    if (!st) return;
+    var done = st.resolve;
+    st = null;
+    if (ex) { ex.destroy(); ex = null; }
+    if (box) box.hidden = true;
+    if (keyHandler) { document.removeEventListener('keydown', keyHandler, true); keyHandler = null; }
+    if (done) done(result);
   }
 
   // ---------- 远端选择器 ----------
@@ -376,19 +267,18 @@
     var u = ui();
     var keep = box.hidden;
     box.hidden = false;
-    box.querySelector('.us-pk-list').textContent = '';
-    box.querySelector('.us-pk-list').innerHTML =
+    if (ex) { ex.destroy(); ex = null; }
+    u.body.textContent = '';
+    u.body.innerHTML =
       '<div class="us-pk-prog"><span class="us-pk-sel" style="min-width:64px">' +
       escapeHtml(T('picker.uploading', '上传中')) + '</span>' +
       '<div class="bar"><i></i></div><span class="pct">0%</span></div>';
     u.title.textContent = opts.title || T('picker.uploading', '上传中');
-    u.path.value = '';
     u.filter.hidden = true;
-    u.ok.disabled = true;
     u.cancel.textContent = T('picker.cancel', '取消');
 
-    var bar = box.querySelector('.us-pk-prog .bar i');
-    var pct = box.querySelector('.us-pk-prog .pct');
+    var bar = u.body.querySelector('.us-pk-prog .bar i');
+    var pct = u.body.querySelector('.us-pk-prog .pct');
 
     return new Promise(function (res, rej) {
       var xhr = new XMLHttpRequest();
@@ -402,7 +292,6 @@
       };
       xhr.onload = function () {
         box.hidden = keep;
-        u.ok.disabled = false;
         var d = null;
         try { d = JSON.parse(xhr.responseText || '{}'); } catch (_) { /* 忽略 */ }
         if (xhr.status < 200 || xhr.status >= 300) {
@@ -414,10 +303,15 @@
       };
       xhr.onerror = function () {
         box.hidden = keep;
-        u.ok.disabled = false;
         rej(new Error('network'));
       };
       xhr.send(fd);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
 

@@ -196,6 +196,7 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /assets/{name}", s.handleAsset)
 	// 基础能力：本机目录浏览与远端文件接收。
 	mux.HandleFunc("GET /api/fs", s.handleFS)
+	mux.HandleFunc("POST /api/fs/op", s.handleFSOp)
 	mux.HandleFunc("POST /api/fs/upload", s.handleFSUpload)
 	// 登录验证（默认关闭）与插件授权。
 	mux.HandleFunc("GET /login", s.loginPage)

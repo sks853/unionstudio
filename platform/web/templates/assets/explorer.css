@@ -1,0 +1,252 @@
+/* 资源管理器面板：平台基础能力。视觉只用 app.css 的变量，跟随皮肤。
+ *
+ * 它既能整块挂进页面（工程树），也能被选择器放进弹层（浏览对话框），
+ * 所以这里只管"面板内部长什么样"，不带任何定位与遮罩——那是使用方的决定。
+ */
+
+.us-ex {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.us-ex-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.us-ex-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.us-ex-more {
+  flex: none;
+  width: 24px;
+  height: 22px;
+  line-height: 1;
+  font-size: 14px;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-ex-more:hover { color: var(--txt); border-color: var(--line2); background: var(--hoverline); }
+
+.us-ex-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.us-ex-bar[hidden] { display: none; }
+
+.us-ex-ico,
+.us-ex-go {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--dim);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-ex-ico:hover,
+.us-ex-go:hover { color: var(--txt); border-color: var(--accent); }
+
+.us-ex-path {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--txt);
+  background: var(--bg);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+}
+
+.us-ex-path:focus { outline: none; border-color: var(--accent); }
+
+.us-ex-roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.us-ex-roots[hidden] { display: none; }
+
+.us-ex-root {
+  padding: 2px 9px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.us-ex-root:hover { border-color: var(--accent); }
+
+.us-ex-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 4px 8px;
+}
+
+.us-ex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  cursor: default;
+  user-select: none;
+}
+
+.us-ex-row:hover { background: var(--hoverline); }
+.us-ex-row.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.us-ex-row.editing { background: var(--panel2); }
+
+.us-ex-arrow {
+  flex: none;
+  width: 12px;
+  font-size: 10px;
+  text-align: center;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.us-ex-ic {
+  flex: none;
+  width: 14px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  text-align: center;
+  color: var(--dim);
+}
+
+.us-ex-nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.us-ex-name {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--txt);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.us-ex-name:focus { outline: none; }
+
+.us-ex-spin { flex: none; color: var(--dim2); font-size: 11px; }
+.us-ex-err { flex: none; color: var(--warn); font-size: 11px; }
+
+.us-ex-empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.us-ex-warn {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.us-ex-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.us-ex-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.us-ex-hint.bad { color: var(--warn); }
+
+.us-ex-ok {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.us-ex-ok[hidden] { display: none; }
+
+.us-ex-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 132px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .35);
+}
+
+.us-ex-menu[hidden] { display: none; }
+
+.us-ex-mi {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--txt);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-ex-mi:hover { background: var(--hoverline); }
+.us-ex-mi:disabled { color: var(--dim2); cursor: default; background: transparent; }

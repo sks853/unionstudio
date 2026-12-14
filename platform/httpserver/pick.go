@@ -7,6 +7,7 @@ package httpserver
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -45,8 +46,26 @@ func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleFSUpload 接收用户在「自己这台设备」上挑中的文件：POST /api/fs/upload（multipart）。
+// handleFSOp 是资源管理器的写操作：POST /api/fs/op
 //
+// 请求体是 fspick.OpRequest：{op, path, name, to, scope}。scope 是可选范围根，
+// 前端传了它，服务端就只允许落在该目录之下——只让界面上的限制生效是不够的，
+// 一个手改的请求就能绕过。
+func (s *Server) handleFSOp(w http.ResponseWriter, r *http.Request) {
+	var req fspick.OpRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "fs_op_bad_body", "请求体不是合法 JSON")
+		return
+	}
+	e, err := fspick.Apply(req)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "fs_op_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "entry": e})
+}
+
+// handleFSUpload 接收用户在「自己这台设备」上挑中的文件：POST /api/fs/upload（multipart）。
 // 落盘位置是 <实例目录>/uploads/<年月日-时分秒-随机>/<原文件名>，
 // 返回绝对路径，产品与插件可以直接把它当作本地文件使用。
 func (s *Server) handleFSUpload(w http.ResponseWriter, r *http.Request) {

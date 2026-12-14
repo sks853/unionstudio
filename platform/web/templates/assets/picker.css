@@ -78,6 +78,16 @@
   background: var(--bg2);
 }
 
+/* 树本体是资源管理器面板：给它一块能自己滚动的高度，别让弹层被撑开。 */
+.us-pk-body {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  padding: 8px;
+  background: var(--bg2);
+  overflow: hidden;
+}
+
 .us-pk-roots {
   display: flex;
   flex-wrap: wrap;
