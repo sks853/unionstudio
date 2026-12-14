@@ -1468,7 +1468,7 @@
         var picked = await window.USPicker.pickFile({
           title: t('plugins.install_pick'),
           start: last,
-          filters: [{ name: t('plugins.install_filter'), ext: ['zip'] }]
+          filters: [{ name: t('plugins.install_filter'), ext: ['usp'] }]
         });
         var path = Array.isArray(picked) ? picked[0]
           : (picked && picked.paths ? picked.paths[0] : picked);

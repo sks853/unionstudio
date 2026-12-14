@@ -785,12 +785,12 @@ func (m *Manager) SetValues(ctx context.Context, id string, in map[string]string
 	return nil
 }
 
-// Install 从一个 zip 包装入（或升级）插件：解压到 plugins/<id>/，
+// Install 从一个插件包（.usp，zip 容器）装入（或升级）插件：解压到 plugins/<id>/，
 // 已存在同 id 就整体替换，参数与停用状态保留。
-func (m *Manager) Install(ctx context.Context, zipPath string) (Installed, error) {
-	zr, err := zip.OpenReader(zipPath)
+func (m *Manager) Install(ctx context.Context, pkgPath string) (Installed, error) {
+	zr, err := zip.OpenReader(pkgPath)
 	if err != nil {
-		return Installed{}, fmt.Errorf("不是合法的 zip 包: %w", err)
+		return Installed{}, fmt.Errorf("不是合法的插件包（.usp）: %w", err)
 	}
 	defer zr.Close()
 	pkg, err := ReadPackage(&zr.Reader)
@@ -823,7 +823,7 @@ func (m *Manager) Install(ctx context.Context, zipPath string) (Installed, error
 	// 能力替换成第三方实现，保护形同虚设。清单里带了 sha256 时，同一个
 	// 包重复安装仍然放行（平台自己重装/修复的场景）。
 	if protected, reason := m.Protected(mf.ID); protected {
-		if err := m.sameAsPinned(mf.ID, zipPath); err != nil {
+		if err := m.sameAsPinned(mf.ID, pkgPath); err != nil {
 			return Installed{}, fmt.Errorf("%w：%s；%v", ErrProtected, reason, err)
 		}
 	}
@@ -859,11 +859,11 @@ func (m *Manager) Install(ctx context.Context, zipPath string) (Installed, error
 	return Installed{ID: mf.ID, Name: mf.Name, Version: mf.Version}, nil
 }
 
-// Upgrade 用一个 zip 包把已装插件升到新版本，失败整体回滚。
+// Upgrade 用一个插件包把已装插件升到新版本，失败整体回滚。
 //
 // 与 Install 的区别：Install 是「装上/顶掉」，Upgrade 是「先停旧、再换包、
 // 再起新，起不来就退回旧目录」。受保护插件允许升级，但不允许卸载。
-func (m *Manager) Upgrade(ctx context.Context, id, zipPath string) (Installed, error) {
+func (m *Manager) Upgrade(ctx context.Context, id, pkgPath string) (Installed, error) {
 	if !validID(id) {
 		return Installed{}, fmt.Errorf("%w：插件 id 不合法", ErrBadParams)
 	}
@@ -871,9 +871,9 @@ func (m *Manager) Upgrade(ctx context.Context, id, zipPath string) (Installed, e
 	if e == nil {
 		return Installed{}, fmt.Errorf("%w: %s", ErrUnknown, id)
 	}
-	zr, err := zip.OpenReader(zipPath)
+	zr, err := zip.OpenReader(pkgPath)
 	if err != nil {
-		return Installed{}, fmt.Errorf("不是合法的 zip 包: %w", err)
+		return Installed{}, fmt.Errorf("不是合法的插件包（.usp）: %w", err)
 	}
 	defer zr.Close()
 	pkg, err := ReadPackage(&zr.Reader)
@@ -1299,7 +1299,7 @@ func toHostReply(id string, r host.Reply) HostReply {
 
 // sameAsPinned 校验重装的包与固化清单里的指纹一致；清单没写指纹时视为不一致，
 // 因为「平台自己重装」的前提是能证明包没换过。
-func (m *Manager) sameAsPinned(id, zipPath string) error {
+func (m *Manager) sameAsPinned(id, pkgPath string) error {
 	m.mu.RLock()
 	set := m.guard
 	m.mu.RUnlock()
@@ -1315,7 +1315,7 @@ func (m *Manager) sameAsPinned(id, zipPath string) error {
 	if want == "" {
 		return errors.New("固化清单没有登记该插件的包指纹，拒绝覆盖安装")
 	}
-	f, err := os.Open(zipPath)
+	f, err := os.Open(pkgPath)
 	if err != nil {
 		return fmt.Errorf("无法读取待安装的包: %w", err)
 	}

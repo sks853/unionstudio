@@ -106,20 +106,20 @@ type PackageOptions struct {
 	UnitDir string
 	ID      string
 	Entry   string
-	OutPath string // 目标 zip；为空时写到 <unitDir>/.designer/<id>.zip
+	OutPath string // 目标包；为空时写到 <unitDir>/.designer/<id>.usp
 }
 
 // assets 是运行期需要一并带上的目录：页面与静态资源常放在这些名字下。
 var assets = []string{"assets", "static", "web", "public", "templates", "pages"}
 
-// Package 打一个平台能直接装的 zip。包内是扁平结构：plugin.json 必须在最浅层。
+// Package 打一个平台能直接装的包（zip 容器，扩展名 .usp）。包内是扁平结构：plugin.json 必须在最浅层。
 func Package(o PackageOptions) (string, int64, error) {
 	if o.ID == "" {
 		return "", 0, fmt.Errorf("缺少插件 id")
 	}
 	out := o.OutPath
 	if out == "" {
-		out = filepath.Join(o.UnitDir, ".designer", o.ID+".zip")
+		out = filepath.Join(o.UnitDir, ".designer", o.ID+".usp")
 	}
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return "", 0, err

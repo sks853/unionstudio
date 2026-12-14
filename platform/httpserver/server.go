@@ -859,7 +859,7 @@ func (s *Server) handlePluginInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 落盘一份临时包再解：安装失败时要在错误里指出包坏了，而不是只留下半个目录。
-	tmp, err := os.CreateTemp("", "unionstudio-plugin-*.zip")
+	tmp, err := os.CreateTemp("", "unionstudio-plugin-*.usp")
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "temp_failed", err.Error())
 		return
@@ -901,7 +901,7 @@ func (s *Server) handlePluginInstallPath(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "bad_params", "缺少插件包路径")
 		return
 	}
-	if err := fspick.CheckFile(p, ".zip"); err != nil {
+	if err := fspick.CheckFile(p, ".usp"); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_params", err.Error())
 		return
 	}

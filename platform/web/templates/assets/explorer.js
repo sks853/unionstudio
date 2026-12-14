@@ -96,7 +96,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     md: 'doc', txt: 'doc', rst: 'doc', pdf: 'doc', doc: 'doc', docx: 'doc',
     html: 'web', htm: 'web', css: 'web', scss: 'web', vue: 'web',
     png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', webp: 'image', ico: 'image',
-    zip: 'pack', '7z': 'pack', rar: 'pack', gz: 'pack', tar: 'pack',
+    usp: 'pack', zip: 'pack', '7z': 'pack', rar: 'pack', gz: 'pack', tar: 'pack',
     exe: 'bin', dll: 'bin', so: 'bin', bat: 'bin', cmd: 'bin', sh: 'bin', ps1: 'bin'
   };
 
