@@ -19,7 +19,7 @@
       } catch (_) { /* 隐身模式忽略 */ }
       try {
         var lang = localStorage.getItem('us.lang');
-        if (lang && lang !== '{{.Lang}}' && location.search.indexOf('lang=') < 0) {
+        if (!{{.SingleLang}} && lang && lang !== '{{.Lang}}' && location.search.indexOf('lang=') < 0) {
           var u = new URL(location.href);
           u.searchParams.set('lang', lang);
           location.replace(u.toString());
@@ -131,6 +131,7 @@
   <script>
     window.__i18n = {{.I18nJSON}};
     window.__lang = "{{.Lang}}";
+    window.__singleLang = {{.SingleLang}};
     window.__product = "{{.Product}}";
   </script>
   <script src="/assets/app.js"></script>

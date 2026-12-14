@@ -78,6 +78,10 @@ type Info struct {
 	// Landing 是产品首页（平台内路径）。为空时首页是内置面板；
 	// 组合工程把它指向插件反代入口，产品看起来就只有一个自己的页面。
 	Landing string
+	// Lang 是产品唯一支持的语言。填了就按它渲染整个控制台，不再看浏览器
+	// Accept-Language：界面文案全在页面里定稿（只有中文）的产品，若跟着浏览器
+	// 协商，就会壳子是英文、正文是中文，看着像英文模式。
+	Lang string
 }
 
 // Deps 是服务层的全部依赖，缺一项就关掉对应的一组接口。
@@ -399,7 +403,11 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "页面不存在: "+id, http.StatusNotFound)
 		return
 	}
-	lang := web.ResolveLang(r.URL.Query().Get("lang"), r.Header.Get("Accept-Language"), s.renderer.Langs())
+	lang := strings.TrimSpace(s.info.Lang)
+	single := lang != ""
+	if !single {
+		lang = web.ResolveLang(r.URL.Query().Get("lang"), r.Header.Get("Accept-Language"), s.renderer.Langs())
+	}
 	title := s.renderer.T(lang, "nav."+id)
 	if title == "nav."+id {
 		title = s.info.Name
@@ -418,6 +426,8 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		Version: s.info.Version,
 		Title:   title,
 		Data:    data,
+		// 单语产品：设置页不显示语言选择，壳子也不做本地语言覆盖。
+		SingleLang: single,
 		// 首页指向插件时，侧栏补一个回得去的入口。
 		ExtraNav: s.landingNav(lang),
 	}); err != nil {
