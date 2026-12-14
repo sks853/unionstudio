@@ -51,6 +51,18 @@
     return parts.length ? parts[parts.length - 1] : p;
   }
 
+  // 服务端的错误体是 {error:{code,message}}，直接 String 出来只会得到
+  // "[object Object]"；统一在这里拆成一句人话。
+  function errMsg(e, fallback) {
+    if (!e) return fallback || '无法访问';
+    if (typeof e === 'string') return e;
+    var m = e.message;
+    if (m == null && e.error) m = typeof e.error === 'string' ? e.error : (e.error.message || e.error.code);
+    if (m == null) m = e.code;
+    if (m && typeof m === 'object') m = m.message || m.code;
+    return (typeof m === 'string' && m) ? m : (fallback || '无法访问');
+  }
+
   // ---------- 图标 ----------
 //
 // 按类型给一页纸/一个文件夹上色，和编辑器里的资源管理器一个套路：一眼能分出
@@ -123,7 +135,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         return r.text().then(function (txt) {
           var d = null;
           try { d = txt ? JSON.parse(txt) : null; } catch (_) { d = { raw: txt }; }
-          if (!r.ok) throw new Error((d && (d.message || d.error || d.code)) || ('HTTP ' + r.status));
+          if (!r.ok) throw new Error(errMsg(d, 'HTTP ' + r.status));
           return d;
         });
       });
@@ -286,8 +298,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         .catch(function (e) {
           if (S.destroyed) return;
           tree.textContent = '';
-          tree.appendChild(el('div', 'us-ex-warn', String(e.message || e)));
-          if (opts.onError) opts.onError(String(e.message || e));
+          tree.appendChild(el('div', 'us-ex-warn', errMsg(e)));
+          if (opts.onError) opts.onError(errMsg(e));
         });
     }
 
@@ -309,7 +321,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         })
         .catch(function (e) {
           n.loading = false;
-          n.err = String(e.message || e);
+          n.err = errMsg(e);
           render();
         });
     }
@@ -371,7 +383,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         })
         .catch(function (e) {
           n.loading = false;
-          n.err = String(e.message || e);
+          n.err = errMsg(e);
         });
     }
 
@@ -404,14 +416,15 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
           if (n.entry && n.entry.dir) n.open = true;
         });
         S.drives.forEach(function (e) { node(e.path).open = true; });
-        if (S.opts.select === 'dir') S.sel = [S.cur];
+        // 换目录就把选择交回当前位置：文件模式下清空，目录模式下选当前目录。
+        S.sel = S.opts.select === 'dir' ? [S.cur] : [];
         render();
         scrollCur();
       }).catch(function (e) {
         if (S.destroyed) return;
         tree.textContent = '';
-        tree.appendChild(el('div', 'us-ex-warn', String(e.message || e)));
-        if (opts.onError) opts.onError(String(e.message || e));
+        tree.appendChild(el('div', 'us-ex-warn', errMsg(e)));
+        if (opts.onError) opts.onError(errMsg(e));
       });
     }
 
@@ -563,7 +576,13 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         bindEditInput(inp, e.path, e.dir);
       }
       if (n.loading) r.appendChild(el('span', 'us-ex-spin', '…'));
-      if (n.err) r.appendChild(el('span', 'us-ex-err', n.err));
+      // 打不开的目录只给一个记号，完整原因挂在提示里：一行黄字会把树挤歪，
+      // 而且多半是"没有权限"这种不该占地方的信息。
+      if (n.err) {
+        var warn = el('span', 'us-ex-err', '⚠');
+        warn.title = n.err;
+        r.appendChild(warn);
+      }
       return r;
     }
 
@@ -610,7 +629,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         }).catch(function (err) {
           S.edit = null;
           render();
-          say(String(err.message || err), true);
+          say(errMsg(err), true);
         });
       }
       inp.addEventListener('keydown', function (ev) {
@@ -686,8 +705,18 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         S.sel = [path];
         S.anchor = path;
       }
-      render();
+      // 只改高亮，不重画整棵树：重画会把行元素换掉，双击的第二下就落空，
+      // 用户感觉"双击文件夹没反应"。
+      paintSelection();
       if (opts.onSelect) opts.onSelect(S.sel.slice(), entry);
+    }
+
+    function paintSelection() {
+      var rows = tree.querySelectorAll('.us-ex-row');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].classList.toggle('on', S.sel.indexOf(rows[i].dataset.path) >= 0);
+      }
+      paintHint();
     }
 
     // ---------- 打开 / 展开 ----------
@@ -775,7 +804,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       }).then(function () {
         if (opts.onChange) opts.onChange();
       }).catch(function (e) {
-        say(String(e.message || e), true);
+        say(errMsg(e), true);
       });
     }
 
@@ -887,7 +916,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       var r = ev.target.closest('.us-ex-row');
       if (!r || r.classList.contains('editing')) return;
       var path = r.dataset.path;
-      if (ev.target.classList.contains('us-ex-arrow') && r.dataset.dir === '1') {
+      // 三角是个 SVG，点中的是里面的 path，不是 span 本身；用 closest 兜住，
+      // 整个三角区（含留白）都算展开/收起。
+      if (r.dataset.dir === '1' && ev.target.closest('.us-ex-arrow')) {
         toggleDir(path);
         return;
       }

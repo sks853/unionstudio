@@ -242,21 +242,25 @@
 
 .us-ex-arrow {
   flex: none;
-  width: 14px;
+  width: 18px;
   height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--dim);
+  border-radius: 3px;
   cursor: pointer;
 }
 
+/* 三角要够得着：给出整块热区，悬停时连底一起亮。 */
+.us-ex-arrow:hover { color: var(--txt); background: color-mix(in srgb, var(--txt) 12%, transparent); }
+
 .us-ex-arrow svg {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
   transition: transform .12s ease;
@@ -311,7 +315,7 @@
 .us-ex-name:focus { outline: none; }
 
 .us-ex-spin { flex: none; color: var(--dim2); font-size: 11px; }
-.us-ex-err { flex: none; color: var(--warn); font-size: 11px; }
+.us-ex-err { flex: none; color: var(--warn); font-size: 11px; cursor: help; }
 
 .us-ex-empty {
   padding: 18px 10px;

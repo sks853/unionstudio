@@ -42,8 +42,12 @@
         var d = null;
         try { d = txt ? JSON.parse(txt) : null; } catch (_) { d = { raw: txt }; }
         if (!r.ok) {
-          var msg = (d && (d.message || d.error || d.code)) || ('HTTP ' + r.status);
-          throw new Error(msg);
+          // 服务端错误体是 {error:{code,message}}，直接当字符串用只会得到
+          // "[object Object]"，这里拆成人话。
+          var e = d && (d.error || d.message || d.code);
+          var msg = typeof e === 'string' ? e : (e && (e.message || e.code)) || '';
+          if (!msg && d && typeof d.raw === 'string') msg = d.raw;
+          throw new Error(msg || ('HTTP ' + r.status));
         }
         return d;
       });
