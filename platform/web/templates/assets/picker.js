@@ -192,6 +192,8 @@
       start: start || '',
       title: T('picker.title.browse', '浏览'),
       accept: st.opts.accept,
+      // 取消与确定都放在树底栏那一行，弹层不再画第二套页脚。
+      onCancel: function () { close(null); },
       onSelect: function () { /* 已选提示由树底栏自己给 */ },
       onPick: function (entries) {
         var paths = entries.map(function (e) { return e.path; });
@@ -286,7 +288,6 @@
       '<div class="bar"><i></i></div><span class="pct">0%</span></div>';
     u.title.textContent = opts.title || T('picker.uploading', '上传中');
     u.filter.hidden = true;
-    u.cancel.textContent = T('picker.cancel', '取消');
 
     var bar = u.body.querySelector('.us-pk-prog .bar i');
     var pct = u.body.querySelector('.us-pk-prog .pct');

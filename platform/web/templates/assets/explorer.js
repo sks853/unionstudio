@@ -60,6 +60,20 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
   var SVG_DIR_OPEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.7.6-1.3 1.3-1.3h3l1.3 1.6h5.2c.7 0 1.3.6 1.3 1.3v7.2c0 .7-.6 1.3-1.3 1.3H2.9c-.7 0-1.3-.6-1.3-1.3z"/><path class="fold" d="M1.6 3.9h12.1v1.2H1.6z"/></svg>';
   var SVG_PAGE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 1.7h5.2l3.9 3.9v8.3c0 .6-.5 1.1-1.1 1.1H3.4c-.6 0-1.1-.5-1.1-1.1V2.8c0-.6.5-1.1 1.1-1.1z"/><path class="fold" d="M8.6 1.7l3.9 3.9H9.2c-.3 0-.6-.3-.6-.6z"/></svg>';
 
+  // 工具栏用的线条图标：和目录/文件的实心图标分开，避免在按钮里显得太重。
+  var SVG_HOME = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 7.3L8 2.9l5.2 4.4"/><path d="M4.4 6.9v6.2h7.2V6.9"/></svg>';
+  var SVG_UP = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.8V4.4"/><path d="M4.3 7.9L8 4.2l3.7 3.7"/></svg>';
+  var SVG_REFRESH = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.9 8a4.9 4.9 0 1 1-1.5-3.5"/><path d="M13.1 2.7v3.2H9.9"/></svg>';
+
+  function toolBtn(kind, title, svg) {
+    var b = el('button', 'us-ex-ico us-ex-ico-' + kind);
+    b.type = 'button';
+    b.title = title;
+    b.setAttribute('aria-label', title);
+    b.innerHTML = svg;
+    return b;
+  }
+
   // 文件类型 → 类别（决定颜色）。只认常见后缀，认不出就给中性色。
   var EXT_KIND = {
     go: 'code', c: 'code', h: 'code', hpp: 'code', cpp: 'code', cc: 'code', cs: 'code',
@@ -148,6 +162,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       anchor: null,
       edit: null,                 // {kind:'new'|'mkdir'|'rename', parent, path?}
       pickMode: (opts.mode || 'manage') === 'pick',
+      // 选择器的树以盘符为根，逐级展开——和编辑器的打开对话框一个形态。
+      // 指定了 root 的产品树不这样：它的根就是工程，不需要跨盘。
+      pickTree: (opts.mode || 'manage') === 'pick' && !opts.root,
+      drives: [],
+      home: '',
+      homed: false,
       destroyed: false
     };
 
@@ -170,18 +190,28 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     var bar = el('div', 'us-ex-bar');
     bar.hidden = !(S.pickMode || opts.addressBar);
-    var up = el('button', 'us-ex-ico');
-    up.type = 'button';
-    up.textContent = '↑';
-    up.title = T('explorer.up', '上一级');
+    // 一排图标按钮（主目录/上一级/刷新）+ 可编辑路径栏，顺序与编辑器一致。
+    var tools = el('div', 'us-ex-tools');
+    var home = toolBtn('home', T('explorer.home', '主目录'), SVG_HOME);
+    var up = toolBtn('up', T('explorer.up', '上一级'), SVG_UP);
+    var refresh = toolBtn('refresh', T('explorer.reload', '刷新'), SVG_REFRESH);
+    home.hidden = !!opts.root;
+    tools.appendChild(home);
+    tools.appendChild(up);
+    tools.appendChild(refresh);
+    var pathWrap = el('div', 'us-ex-pw');
     var pathIn = el('input', 'us-ex-path mono');
     pathIn.spellcheck = false;
     pathIn.autocomplete = 'off';
+    var tips = el('div', 'us-ex-tips');
+    tips.hidden = true;
+    pathWrap.appendChild(pathIn);
+    pathWrap.appendChild(tips);
     var go = el('button', 'us-ex-go');
     go.type = 'button';
     go.textContent = T('explorer.go', '转到');
-    bar.appendChild(up);
-    bar.appendChild(pathIn);
+    bar.appendChild(tools);
+    bar.appendChild(pathWrap);
     bar.appendChild(go);
 
     var rootsBox = el('div', 'us-ex-roots');
@@ -189,6 +219,14 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     var foot = el('div', 'us-ex-foot');
     var hint = el('span', 'us-ex-hint');
     foot.appendChild(hint);
+    // 选择器要一对按钮：取消、确定。取消由使用方决定（它才知道弹层怎么关），
+    // 面板只负责画在右边，别让弹层自己再画一套页脚。
+    var cancel = null;
+    if (opts.onCancel) {
+      cancel = el('button', 'us-ex-cancel', T('explorer.cancel', '取消'));
+      cancel.type = 'button';
+      foot.appendChild(cancel);
+    }
     var ok = el('button', 'us-ex-ok primary');
     ok.type = 'button';
     ok.textContent = T('explorer.ok', '确定');
@@ -214,6 +252,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     }
 
     function load(path, silent) {
+      if (S.pickTree) return loadPick(path);
+      return loadFlat(path, silent);
+    }
+
+    // 平铺模式：当前目录的子项排成一层，根由 root 决定（产品自己的工程树）。
+    function loadFlat(path, silent) {
       return adapter.list(path || '', { mode: S.opts.mode === 'pick' && S.opts.select === 'dir' ? 'dir' : 'both' })
         .then(function (d) {
           if (S.destroyed) return d;
@@ -270,10 +314,128 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         });
     }
 
+    // ---------- 选择器的树：盘符为根，按路径逐级展开 ----------
+
+    // 'D:\code' → ['D:\', 'D:\workspace', 'D:\code']
+    function chainOf(p) {
+      var s = String(p || '');
+      if (!s) return [];
+      var parts = s.split(/[\\/]+/).filter(Boolean);
+      var out = [];
+      if (parts.length && /^[A-Za-z]:$/.test(parts[0])) {
+        var acc = parts[0] + '\\';
+        out.push(acc);
+        for (var i = 1; i < parts.length; i++) {
+          acc = acc.replace(/[\\/]+$/, '') + '\\' + parts[i];
+          out.push(acc);
+        }
+        return out;
+      }
+      if (s.charAt(0) === '/') {
+        var cur = '';
+        parts.forEach(function (x) { cur += '/' + x; out.push(cur); });
+        return out;
+      }
+      return [];
+    }
+
+    function ensureDrives() {
+      if (S.drives.length) return Promise.resolve();
+      return adapter.list('', { mode: 'both' }).then(function (d) {
+        if (S.destroyed) return;
+        S.home = d.home || '';
+        S.drives = (d.roots || []).map(function (r) {
+          var n = node(r.path);
+          n.entry = { name: /[\\/]$/.test(r.path) ? r.path : (r.name || r.path), path: r.path, dir: true };
+          return n.entry;
+        });
+        render();
+      });
+    }
+
+    function ensureDir(path) {
+      var n = node(path);
+      if (n.loaded || n.loading) return Promise.resolve();
+      n.loading = true;
+      return adapter.list(path, { mode: 'both' })
+        .then(function (d) {
+          n.loading = false;
+          n.loaded = true;
+          n.err = '';
+          n.entry = n.entry || { name: baseName(path) || path, path: path, dir: true };
+          n.children = (d.entries || []).map(function (e) {
+            var c = node(e.path);
+            c.entry = e;
+            return e.path;
+          });
+        })
+        .catch(function (e) {
+          n.loading = false;
+          n.err = String(e.message || e);
+        });
+    }
+
+    function loadPick(path) {
+      var raw = String(path || '').trim();
+      if (raw) S.homed = true;
+      if (!raw) {
+        return ensureDrives().then(function () {
+          if (S.destroyed) return;
+          // 第一次没有起点时落主目录（和编辑器一致）；之后再走到这里就是"上一级
+          // 到顶了"，这时才把盘符铺出来。
+          if (!S.homed && S.home) { S.homed = true; return loadPick(S.home); }
+          S.cur = '';
+          S.parent = '';
+          pathIn.value = '';
+          render();
+        });
+      }
+      var chain = chainOf(raw);
+      if (!chain.length) return loadPick('');
+      var jobs = [ensureDrives()];
+      chain.forEach(function (p) { jobs.push(ensureDir(p)); });
+      return Promise.all(jobs).then(function () {
+        if (S.destroyed) return;
+        S.cur = chain[chain.length - 1];
+        S.parent = chain.length > 1 ? chain[chain.length - 2] : '';
+        pathIn.value = S.cur;
+        chain.forEach(function (p) {
+          var n = node(p);
+          if (n.entry && n.entry.dir) n.open = true;
+        });
+        S.drives.forEach(function (e) { node(e.path).open = true; });
+        if (S.opts.select === 'dir') S.sel = [S.cur];
+        render();
+        scrollCur();
+      }).catch(function (e) {
+        if (S.destroyed) return;
+        tree.textContent = '';
+        tree.appendChild(el('div', 'us-ex-warn', String(e.message || e)));
+        if (opts.onError) opts.onError(String(e.message || e));
+      });
+    }
+
+    function scrollCur() {
+      var r = tree.querySelector('[data-path="' + cssEsc(S.cur) + '"]');
+      // 居中而不是贴边：当前目录自己的子项要在下面露出来。
+      if (r) r.scrollIntoView({ block: 'center' });
+    }
+
     // ---------- 渲染 ----------
 
     function visibleRows() {
       var out = [];
+      if (S.pickTree) {
+        (function walk(paths, depth) {
+          paths.forEach(function (p) {
+            var n = node(p);
+            if (!n.entry) return;
+            out.push({ entry: n.entry, depth: depth, node: n });
+            if (n.entry.dir && n.open && n.loaded) walk(n.children, depth + 1);
+          });
+        })(S.drives.map(function (e) { return e.path; }), 0);
+        return out;
+      }
       (function walk(paths, depth) {
         paths.forEach(function (p) {
           var n = node(p);
@@ -288,7 +450,33 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     function render() {
       tree.textContent = '';
       rootsBox.textContent = '';
-      rootsBox.hidden = !(!S.opts.root && S.roots.length);
+      rootsBox.hidden = S.pickTree || !(!S.opts.root && S.roots.length);
+
+      if (S.pickTree) {
+        if (!S.drives.length) {
+          tree.appendChild(el('div', 'us-ex-empty', T('explorer.roots', '选一个位置开始浏览')));
+          paintHint();
+          return;
+        }
+        var shown = visibleRows();
+        shown.forEach(function (r) {
+          tree.appendChild(row(r.entry, r.depth, r.node));
+        });
+        // 展开后是空的：补一行淡字，别让人以为还没加载。
+        shown.forEach(function (r) {
+          if (!r.entry.dir || !r.node.open || !r.node.loaded || r.node.children.length) return;
+          var anchor = tree.querySelector('[data-path="' + cssEsc(r.entry.path) + '"]');
+          if (!anchor) return;
+          var ph = el('div', 'us-ex-row ghost');
+          var ind = el('span', 'us-ex-ind');
+          for (var i = 0; i <= r.depth; i++) ind.appendChild(el('i'));
+          ph.appendChild(ind);
+          ph.appendChild(el('span', 'us-ex-nm', T('explorer.emptydir', '（空目录）')));
+          anchor.after(ph);
+        });
+        paintHint();
+        return;
+      }
 
       if (rootsBox.hidden === false) {
         S.roots.forEach(function (r) {
@@ -334,7 +522,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     }
 
     function cssEsc(s) {
-      return String(s).replace(/"/g, '\\"');
+      // 反斜杠在属性选择器里也是转义符：Windows 路径不转义就永远选不中，
+      // 滚动定位、改名定位都会静默失效。
+      return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     }
 
     function renderNodeName(path) {
@@ -351,6 +541,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       var ind = el('span', 'us-ex-ind');
       for (var i = 0; i < depth; i++) ind.appendChild(el('i'));
       r.appendChild(ind);
+      if (S.pickTree && S.cur && e.path === S.cur) r.classList.add('cur');
       if (S.sel.indexOf(e.path) >= 0) r.classList.add('on');
 
       var arrow = el('span', 'us-ex-arrow' + (n.open ? ' open' : ''), e.dir ? '' : '');
@@ -505,6 +696,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       var n = node(path);
       if (!n.entry) return;
       if (n.entry.dir) {
+        // 选择器的树里"打开一个目录"就是走进去：展开并把它变成当前目录。
+        if (S.pickTree) { loadPick(path); return; }
         n.open = !n.open;
         if (n.open && !n.loaded) loadKids(path);
         render();
@@ -592,6 +785,102 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       setTimeout(function () { hint.classList.remove('bad'); paintHint(); }, 4000);
     }
 
+    // ---------- 路径栏补全 ----------
+    // 边打字边给候选：列的是"当前输入目录"的子项，前缀匹配，Tab 或点击补全。
+    // 不猜绝对路径的剩余部分——文件系统的目录列表就是最准的候选来源。
+
+    var tipCache = Object.create(null);
+    var tipList = [];
+    var tipOn = -1;
+    var tipMuted = false;
+    var tipTimer = 0;
+
+    function hideTips() {
+      tips.hidden = true;
+      tips.textContent = '';
+      tipList = [];
+      tipOn = -1;
+    }
+
+    function listFor(dir) {
+      var k = dir.toLowerCase();
+      if (!tipCache[k]) {
+        tipCache[k] = adapter.list(dir, { mode: 'both' }).then(function (d) {
+          return d.entries || [];
+        }, function () { return []; });
+      }
+      return tipCache[k];
+    }
+
+    function splitInput(v) {
+      var i = Math.max(v.lastIndexOf('\\'), v.lastIndexOf('/'));
+      if (i < 0) return { dir: '', frag: v };
+      return { dir: v.slice(0, i + 1), frag: v.slice(i + 1) };
+    }
+
+    function sepOf(p) { return p.indexOf('\\') >= 0 ? '\\' : '/'; }
+
+    function paintTips(entries, frag, typed) {
+      var f = frag.toLowerCase();
+      var hits = entries.filter(function (e) { return !f || e.name.toLowerCase().indexOf(f) === 0; });
+      hits.sort(function (a, b) {
+        if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      hits = hits.slice(0, 8);
+      tips.textContent = '';
+      if (!hits.length || pathIn.value !== typed) { hideTips(); return; }
+      tipList = hits;
+      tipOn = -1;
+      hits.forEach(function (e, i) {
+        var b = el('button', 'us-ex-tip');
+        b.type = 'button';
+        b.innerHTML = iconHtml(e.name, e.dir, false);
+        b.appendChild(el('span', 'nm', e.name));
+        // mousedown 先拦一下，否则输入框先失焦，候选框被点空。
+        b.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+        b.addEventListener('click', function () { pickTip(i); });
+        tips.appendChild(b);
+      });
+      tips.hidden = false;
+    }
+
+    function updateTips() {
+      if (tipMuted) return hideTips();
+      var v = pathIn.value;
+      var sp = splitInput(v);
+      if (!sp.dir) { hideTips(); return; }
+      listFor(sp.dir).then(function (entries) {
+        if (tipMuted || pathIn.value !== v) return;
+        paintTips(entries, sp.frag, v);
+      });
+    }
+
+    function paintTipOn() {
+      Array.prototype.forEach.call(tips.children, function (b, i) {
+        b.classList.toggle('on', i === tipOn);
+      });
+    }
+
+    function pickTip(i) {
+      var e = tipList[i];
+      if (!e) return;
+      var full = e.path + (e.dir ? (/[\\/]$/.test(e.path) ? '' : sepOf(e.path)) : '');
+      pathIn.value = full;
+      hideTips();
+      if (e.dir) {
+        navigate(full).then(function () { tipMuted = false; pathIn.focus(); updateTips(); });
+      } else {
+        navigate(dirOf(full)).then(function () {
+          var n = node(e.path);
+          if (!n.entry) return;
+          S.sel = [e.path];
+          render();
+          if (opts.onSelect) opts.onSelect(S.sel.slice(), n.entry);
+        });
+      }
+    }
+
     // ---------- 事件 ----------
 
     tree.addEventListener('click', function (ev) {
@@ -626,6 +915,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     document.addEventListener('click', function (ev) {
       if (!menu.hidden && !menu.contains(ev.target)) menu.hidden = true;
+      if (!tips.hidden && !pathWrap.contains(ev.target)) hideTips();
     });
 
     host.addEventListener('keydown', function (ev) {
@@ -658,13 +948,79 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     });
 
     up.addEventListener('click', function () {
+      hideTips();
       if (S.parent) navigate(S.parent);
     });
-    go.addEventListener('click', function () { navigate(pathIn.value.trim()); });
+    home.addEventListener('click', function () {
+      hideTips();
+      navigate(S.home || '');
+    });
+    refresh.addEventListener('click', function () {
+      hideTips();
+      tipCache = Object.create(null);
+      if (S.pickTree) {
+        if (S.cur) {
+          var n = node(S.cur);
+          n.loaded = false;
+          n.loading = false;
+        }
+        return loadPick(S.cur);
+      }
+      return reloadDir(S.cur);
+    });
+    go.addEventListener('click', function () {
+      hideTips();
+      navigate(pathIn.value.trim());
+    });
+
+    pathIn.addEventListener('focus', function () {
+      pathIn.select();
+      tipMuted = false;
+      updateTips();
+    });
+    pathIn.addEventListener('blur', function () {
+      setTimeout(hideTips, 120);
+    });
+    pathIn.addEventListener('input', function () {
+      tipMuted = false;
+      clearTimeout(tipTimer);
+      tipTimer = setTimeout(updateTips, 80);
+    });
     pathIn.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); navigate(pathIn.value.trim()); }
-      if (ev.key === 'Escape') { ev.preventDefault(); paintHint(); }
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        if (!tipList.length) return;
+        ev.preventDefault();
+        tipOn = ev.key === 'ArrowDown'
+          ? (tipOn + 1) % tipList.length
+          : (tipOn <= 0 ? tipList.length - 1 : tipOn - 1);
+        paintTipOn();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        if (!tipList.length) return;
+        ev.preventDefault();
+        pickTip(tipOn >= 0 ? tipOn : 0);
+        return;
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (tipOn >= 0) { pickTip(tipOn); return; }
+        hideTips();
+        navigate(pathIn.value.trim());
+        return;
+      }
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        tipMuted = true;
+        hideTips();
+        pathIn.value = S.cur;
+        return;
+      }
       ev.stopPropagation();
+    });
+
+    if (cancel) cancel.addEventListener('click', function () {
+      if (opts.onCancel) opts.onCancel();
     });
 
     ok.addEventListener('click', function () {
@@ -688,6 +1044,10 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     var start = opts.start || opts.root || '';
     if (opts.root && start === '') start = opts.root;
     load(start);
+    // 打开就能用方向键走树：焦点先给面板本身，别停在页面别处。
+    setTimeout(function () {
+      try { host.focus({ preventScroll: true }); } catch (_) { /* 老浏览器忽略 */ }
+    }, 0);
 
     return {
       reload: function () { return load(S.cur || start); },

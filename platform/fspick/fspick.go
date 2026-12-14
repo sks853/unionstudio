@@ -105,7 +105,10 @@ func List(path string, o Options) (Listing, error) {
 
 	for _, d := range dirents {
 		name := d.Name()
-		if !o.ShowHide && strings.HasPrefix(name, ".") {
+		// 隐藏项默认不列：点前缀之外，Windows 还有一批"系统保留"名字
+		// （$Recycle.Bin、System Volume Information 之类），它们不是给人
+		// 挑东西用的，铺在树里只会把真正的目录挤下去。
+		if !o.ShowHide && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") || sysReserved(name)) {
 			continue
 		}
 		isDir := d.IsDir()
@@ -192,4 +195,13 @@ func roots() []Entry {
 		}
 	}
 	return out
+}
+
+// sysReserved 判断 Windows 里那批"系统自己用"的目录名。
+func sysReserved(name string) bool {
+	switch strings.ToLower(name) {
+	case "system volume information", "config.msi", "$recycle.bin":
+		return true
+	}
+	return false
 }

@@ -15,6 +15,8 @@
   overflow: hidden;
 }
 
+.us-ex:focus { outline: none; }
+
 .us-ex-head {
   display: flex;
   align-items: center;
@@ -52,18 +54,53 @@
 .us-ex-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 7px 10px;
   border-bottom: 1px solid var(--line);
 }
 
 .us-ex-bar[hidden] { display: none; }
 
-.us-ex-ico,
+/* 工具栏：一排图标按钮，和编辑器打开对话框的排布一致。 */
+.us-ex-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.us-ex-ico {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-ex-ico:hover { color: var(--txt); background: var(--hoverline); border-color: var(--line2); }
+.us-ex-ico[hidden] { display: none; }
+
+.us-ex-ico svg.ln {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .us-ex-go {
   flex: none;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--dim);
   background: var(--panel2);
@@ -72,8 +109,15 @@
   cursor: pointer;
 }
 
-.us-ex-ico:hover,
 .us-ex-go:hover { color: var(--txt); border-color: var(--accent); }
+
+/* 路径栏与它的候选列表：候选挂在路径框下面，不挤动布局。 */
+.us-ex-pw {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
 
 .us-ex-path {
   flex: 1;
@@ -89,6 +133,50 @@
 }
 
 .us-ex-path:focus { outline: none; border-color: var(--accent); }
+
+.us-ex-tips {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: 29px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .35);
+}
+
+.us-ex-tips[hidden] { display: none; }
+
+.us-ex-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 12.5px;
+  color: var(--txt);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.us-ex-tip.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.us-ex-tip:hover { background: var(--hoverline); }
+
+.us-ex-tip .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .us-ex-roots {
   display: flex;
@@ -135,8 +223,13 @@
 }
 
 .us-ex-row:hover { background: var(--hoverline); }
+/* 当前目录：淡底 + 名字提亮，不用左边线去抢缩进引导线的位置。 */
+.us-ex-row.cur { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.us-ex-row.cur .us-ex-nm { color: var(--accent2); }
 .us-ex-row.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .us-ex-row.editing { background: var(--panel2); }
+.us-ex-row.ghost { color: var(--dim2); cursor: default; }
+.us-ex-row.ghost:hover { background: transparent; }
 
 /* 缩进：每一层是一条宽度 14px 的竖线，像编辑器那样把层级连起来。 */
 .us-ex-ind { flex: none; display: flex; height: 22px; }
@@ -262,6 +355,20 @@
 }
 
 .us-ex-ok[hidden] { display: none; }
+
+.us-ex-cancel {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--txt);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-ex-cancel:hover { border-color: var(--accent); }
 
 .us-ex-menu {
   position: fixed;

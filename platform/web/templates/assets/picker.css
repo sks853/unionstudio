@@ -17,8 +17,8 @@
 .us-pk-box {
   display: flex;
   flex-direction: column;
-  width: min(760px, 100%);
-  max-height: min(72vh, 640px);
+  width: min(880px, 100%);
+  max-height: min(78vh, 700px);
   background: var(--panel);
   border: 1px solid var(--line2);
   border-radius: var(--radius);
@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 11px 12px 11px 14px;
   border-bottom: 1px solid var(--line);
   background: var(--panel2);
 }
@@ -41,6 +41,9 @@
   white-space: nowrap;
   flex: 0 0 auto;
 }
+
+/* 标题靠左，过滤与关闭靠右：中间的空隙把它撑开。 */
+.us-pk-head .spacer { flex: 1; }
 
 .us-pk-bar {
   display: flex;
@@ -67,6 +70,7 @@
 
 .us-pk-filter {
   height: 30px;
+  max-width: 210px;
   padding: 0 8px;
   font-size: 12px;
   color: var(--txt);
