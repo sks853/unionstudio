@@ -359,14 +359,28 @@ func (m *Manager) PeerList() []host.Peer {
 			Name:    e.name,
 			Version: e.version,
 			Ops:     append([]string(nil), e.capable...),
+			Healthy: true,
 		}
 		if e.manifest != nil {
 			p.Kind = e.manifest.Kind
+			if e.manifest.Service != nil {
+				for _, mt := range e.manifest.Service.Mounts {
+					p.Mounts = append(p.Mounts, mt.Path)
+				}
+			}
 		}
 		ok := e.enabled && e.loaded && e.loadErr == ""
+		svc := e.svc
 		e.mu.Unlock()
 		if !ok {
 			continue
+		}
+		// 常驻插件的「健康」直接问进程管理：进程没了或心跳超时，目录里就不能
+		// 还挂着它，否则调用方会以为它活着。
+		if svc != nil {
+			st := svc.Status()
+			p.Kind = KindService
+			p.Healthy = st.Healthy && st.State == ServiceRunning
 		}
 		out = append(out, p)
 	}

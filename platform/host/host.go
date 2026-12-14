@@ -294,7 +294,7 @@ func describe(name string) Method {
 	case "plugin.remove":
 		m.Title, m.Summary, m.Params = "移除插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id"
 	case "plugin.list":
-		m.Title, m.Summary, m.Params = "列插件", "列出当前启用中的插件与各自声明的操作，用来发现能调谁。", "无"
+		m.Title, m.Summary, m.Params = "列插件", "列当前启用中的插件：标识、名称、版本、各自声明的操作、是否健康、页面入口。用来发现能调谁；不含别家配置。", "无"
 	case "plugin.call":
 		m.Title, m.Summary, m.Params = "调插件", "调另一个插件的一次操作并等结果：要走对方清单里声明过的 op；只能调自己清单 calls 里放行的插件；调用链最多 3 层。", "id, op, args"
 	case "i18n.get":
@@ -351,12 +351,18 @@ type PluginAdmin interface {
 }
 
 // Peer 是一个可供调用的插件在宿主侧的视图。只列启用中的插件。
+// 这里同时承担「服务目录」的角色：谁能提供服务（Ops）、还在不在（Healthy）、
+// 页面从哪个路径进（Mounts）。不列配置、目录与授权——那属于平台自己。
 type Peer struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name,omitempty"`
 	Version string   `json:"version,omitempty"`
 	Kind    string   `json:"kind,omitempty"`
 	Ops     []string `json:"ops,omitempty"`
+	// Healthy 只对常驻插件有意义：进程在、心跳没超时才算健康；
+	// 一次性插件没有常驻状态，这里恒为 true（能列出来就说明可用）。
+	Healthy bool     `json:"healthy"`
+	Mounts  []string `json:"mounts,omitempty"`
 }
 
 // Peers 是插件间通信在宿主侧的两个动作：看看有谁、调一下谁。
