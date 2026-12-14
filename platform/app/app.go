@@ -487,17 +487,8 @@ func (a *App) Run() error {
 		a.logger.Warn("app", "控制台监听在非本机回环地址，管理接口没有鉴权，只应在可信网络里部署",
 			"addr", a.admin.Addr())
 	}
-	// 启动事件记一条通知：通知列表因此有时间线起点，也能看出这是第几次重启后的会话。
-	a.post(notify.In{
-		Level: notify.LevelInfo,
-		Source: "app",
-		Title: "平台已启动",
-		Key:   "notify.started",
-		// 正文只放这一条的可变数据；版本与地址不再另给 Fields，否则
-		// 界面上同一句话会出现两遍。
-		Body: fmt.Sprintf("v%s · %s", a.opts.Version, a.admin.Addr()),
-	})
-
+	// 启动只记日志、不推通知：平台是用户自己拉起来的，这条信息没有可操作内容，
+	// 每次重启都堆一条只会把真正需要处理的通知淹没。
 	<-ctx.Done()
 	// 先停常驻插件：它们持有端口与子进程，平台退出后不能留孤儿。
 	a.pm.StopServices()
