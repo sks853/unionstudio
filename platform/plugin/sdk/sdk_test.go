@@ -171,3 +171,43 @@ func TestServeBadRequestFrame(t *testing.T) {
 		t.Fatalf("坏帧之后应继续处理: %s", lines[2])
 	}
 }
+
+// fakePlugin 是最小插件实现：Describe 由 SDK 应答，Start / Stop 记录是否被调用。
+type fakePlugin struct {
+	started bool
+	stopped bool
+}
+
+func (f *fakePlugin) Describe() plugin.Response {
+	return plugin.Response{OK: true, Name: "接口插件", Version: "1.2.3", Capabilities: []string{"echo"}}
+}
+
+func (f *fakePlugin) Start(host *Host) error { f.started = true; return nil }
+
+func (f *fakePlugin) Stop(host *Host) error { f.stopped = true; return nil }
+
+func (f *fakePlugin) Handle(req plugin.Request, host *Host) plugin.Response {
+	return plugin.Response{OK: true, Data: req.Args}
+}
+
+// 入口归平台：作者只实现 Describe / Handle / Start / Stop，不写 main。
+func TestRunEntryOwnsMain(t *testing.T) {
+	t.Setenv(plugin.EnvMagicCookie, plugin.MagicCookie)
+	p := &fakePlugin{}
+	var out bytes.Buffer
+	code := serveIO(strings.NewReader(`{"v":1,"op":"describe"}`+"\n"), &out, runtimeOf(p), plugin.KindOneshot)
+	if code != 0 {
+		t.Fatalf("退出码应为 0，得到 %d", code)
+	}
+	if !p.started || !p.stopped {
+		t.Fatalf("Start / Stop 应各调用一次: %+v", p)
+	}
+	var resp plugin.Response
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &resp); err != nil {
+		t.Fatalf("响应帧不合法: %v", err)
+	}
+	if resp.Name != "接口插件" || resp.Version != "1.2.3" {
+		t.Fatalf("describe 应由 SDK 用 Describe() 应答，得到 %+v", resp)
+	}
+}

@@ -31,6 +31,49 @@ import (
 // Handler 是插件的业务入口：收到一条请求，返回一条响应。
 type Handler func(req plugin.Request, host *Host) plugin.Response
 
+// Plugin 是插件作者要实现的全部内容。进程怎么起、帧怎么读写、心跳怎么发，
+// 都由 SDK 负责；插件不再拥有 main，也不自己拼接协议。
+type Plugin interface {
+	// Handle 是响应回调：平台每来一条请求就调一次，返回值即响应帧。
+	Handle(req plugin.Request, host *Host) plugin.Response
+}
+
+// Describer 可选：实现后由 SDK 直接应答 describe，作者不必在 Handle 里分支。
+type Describer interface {
+	Describe() plugin.Response
+}
+
+// Starter 可选：进程（一次性或常驻）起来、握手完成后调用一次。
+type Starter interface {
+	Start(host *Host) error
+}
+
+// Stopper 可选：平台要求停止（stdin 关闭）或出错退出前调用一次，用来收尾。
+type Stopper interface {
+	Stop(host *Host) error
+}
+
+// Status 是常驻插件上报给平台的状态：连接数与在跑的作业数。
+type Status struct {
+	Connections int64 `json:"connections"`
+	Jobs        int   `json:"jobs"`
+}
+
+// Stater 可选：实现后心跳按 Status() 的返回值上报，取代包级计数器。
+type Stater interface {
+	Status() Status
+}
+
+// Run 是一次性插件的入口：握手 → 逐条处理请求，进程退出时调 Stop。
+func Run(p Plugin) {
+	os.Exit(serveIO(os.Stdin, os.Stdout, runtimeOf(p), plugin.KindOneshot))
+}
+
+// RunService 是常驻插件的入口：Start 后常驻处理请求并上报心跳，Stop 时收尾。
+func RunService(p Plugin) {
+	os.Exit(serveIO(os.Stdin, os.Stdout, runtimeOf(p), plugin.KindService))
+}
+
 const (
 	// maxLine 是单行上限，与宿主侧一致（16 MB）。
 	maxLine = 16 << 20
@@ -64,6 +107,49 @@ func ServeService(h Handler) {
 
 // ServeIO 是可测试的实现：把输入输出换成 reader/writer，返回退出码。
 func ServeIO(in io.Reader, out io.Writer, h Handler, mode string) int {
+	return serveIO(in, out, runtime{handle: h}, mode)
+}
+
+// runtime 是 SDK 内部的调用面：Handler 与生命周期回调都收敛到这里，
+// 老写法（只给一个 Handler）与接口写法（Plugin）走同一条循环。
+type runtime struct {
+	handle   Handler
+	describe func() plugin.Response
+	start    func(*Host) error
+	stop     func(*Host) error
+	status   func() Status
+}
+
+// runtimeOf 把插件接口按可选接口逐个探测出来。
+func runtimeOf(p Plugin) runtime {
+	rt := runtime{handle: p.Handle}
+	if d, ok := p.(Describer); ok {
+		rt.describe = d.Describe
+	}
+	if s, ok := p.(Starter); ok {
+		rt.start = s.Start
+	}
+	if s, ok := p.(Stopper); ok {
+		rt.stop = s.Stop
+	}
+	if s, ok := p.(Stater); ok {
+		rt.status = s.Status
+	}
+	return rt
+}
+
+// call 分发一条请求：describe 由 SDK 直接答，其余交给 Handle。
+func (rt runtime) call(req plugin.Request, host *Host) plugin.Response {
+	if req.Op == "describe" && rt.describe != nil {
+		return rt.describe()
+	}
+	if rt.handle == nil {
+		return plugin.Response{OK: false, Error: "插件没有实现 Handle"}
+	}
+	return rt.handle(req, host)
+}
+
+func serveIO(in io.Reader, out io.Writer, rt runtime, mode string) int {
 	rd := bufio.NewReaderSize(in, 64<<10)
 	var wmu sync.Mutex
 	emit := func(v any) error {
@@ -98,13 +184,26 @@ func ServeIO(in io.Reader, out io.Writer, h Handler, mode string) int {
 
 	host := &Host{emit: emit, waiters: map[string]chan plugin.HostReply{}, done: make(chan struct{}), service: mode == plugin.KindService}
 	host.setRead(rd)
+
+	// 3. 启动回调：握手完成后、处理任何请求之前跑一次。
+	if rt.start != nil {
+		if err := rt.start(host); err != nil {
+			_ = emit(plugin.Response{OK: false, Error: "插件启动失败: " + err.Error()})
+			return 1
+		}
+	}
+	// 4. 收尾回调：不论正常退出还是出错，都执行一次。
+	if rt.stop != nil {
+		defer func() { _ = rt.stop(host) }()
+	}
+
 	if mode == plugin.KindService {
-		host.startHeartbeat()
-		host.dispatch(h)
+		host.startHeartbeat(rt.status)
+		host.dispatch(rt.call)
 		return 0
 	}
 
-	// 3. 一次性形态：一条请求 → 一条响应，宿主调用在 handler 内部同步往返。
+	// 5. 一次性形态：一条请求 → 一条响应，宿主调用在 handler 内部同步往返。
 	for {
 		line, err := readLine(rd)
 		if err != nil {
@@ -123,14 +222,8 @@ func ServeIO(in io.Reader, out io.Writer, h Handler, mode string) int {
 			}
 			continue
 		}
-		if h == nil {
-			if err := emit(plugin.Response{ID: req.ID, OK: false, Error: "插件没有实现 handler"}); err != nil {
-				return 1
-			}
-			continue
-		}
 		host.setRead(rd)
-		resp := h(req, host)
+		resp := rt.call(req, host)
 		resp.ID = req.ID
 		if err := emit(resp); err != nil {
 			return 1
@@ -234,8 +327,9 @@ func (h *Host) deliverReply(line []byte) bool {
 	return true
 }
 
-// startHeartbeat 让常驻插件每 5 秒上报一次心跳。
-func (h *Host) startHeartbeat() {
+// startHeartbeat 让常驻插件每 5 秒上报一次心跳；
+// 插件实现了 Status() 就用它的数值，否则用包级计数器。
+func (h *Host) startHeartbeat(status func() Status) {
 	if h.done == nil {
 		h.done = make(chan struct{})
 	}
@@ -245,11 +339,17 @@ func (h *Host) startHeartbeat() {
 		for {
 			select {
 			case <-t.C:
-				_ = h.emit(plugin.Event{
+				ev := plugin.Event{
 					Event:       plugin.EventHeartbeat,
 					Connections: atomic.LoadInt64(&connCount),
 					Jobs:        int(atomic.LoadInt64(&jobCount)),
-				})
+				}
+				if status != nil {
+					st := status()
+					ev.Connections = st.Connections
+					ev.Jobs = st.Jobs
+				}
+				_ = h.emit(ev)
 			case <-h.done:
 				return
 			}
