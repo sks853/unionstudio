@@ -102,6 +102,9 @@ type Deps struct {
 	// Notifications 是通知中心；为 nil 时 /api/notifications 返回 501。
 	Notifications *notify.Manager
 	Modules       []Module
+	// Hosts 是插件宿主方法表；为 nil 时 /api/capabilities 返回空表，
+	// 界面据此显示"这一版没有宿主能力"，而不是编一行假的。
+	Hosts *host.Dispatcher
 	Info          Info
 	StartedAt     time.Time
 	// SharedDir 返回共享数据根的绝对路径（配置改动后要能反映出来），
@@ -127,6 +130,7 @@ type Server struct {
 	settings  *web.Settings
 	modules   []Module
 	info      Info
+	hosts     *host.Dispatcher
 	startedAt time.Time
 	sharedDir func() string
 
@@ -165,6 +169,7 @@ func New(d Deps) *Server {
 		renderer:  d.Renderer,
 		modules:   d.Modules,
 		info:      d.Info,
+		hosts:     d.Hosts,
 		startedAt: d.StartedAt,
 		sharedDir: d.SharedDir,
 		logger:    logger,
@@ -203,6 +208,9 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("POST /api/licenses/{id}", s.handleLicenseSet)
 	mux.HandleFunc("DELETE /api/licenses/{id}", s.handleLicenseClear)
 	mux.HandleFunc("GET /api/status", s.handleStatus)
+	// 插件能向平台要什么，由平台自己说：方法表只列真正注册过的，
+	// 插件作者在界面上就能看到这一版的能力，不用翻代码。
+	mux.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	// 运行日志与通知中心：接口实现在各自的能力包里，这里只挂载，
 	// 产品（USN 等）用同样一行就能获得同一套端点。

@@ -536,6 +536,41 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3
 .nt-item:hover .nt-del { opacity: 1; }
 .nt-del:hover { background: transparent; color: var(--err); }
 
+/* 右下角提示条：一条通知一张卡，5 秒后自己走，点它展开通知中心。 */
+.nt-toasts {
+  position: fixed; right: 16px; bottom: 16px; z-index: 70;
+  display: flex; flex-direction: column-reverse; gap: 8px;
+  max-width: min(360px, calc(100vw - 32px));
+}
+.nt-toast {
+  position: relative; display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px 12px 10px 14px; border-radius: 10px; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line2);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+  animation: nt-in .18s ease-out;
+}
+.nt-toast::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 3px; background: var(--dim2);
+}
+.nt-toast.lv-success::before { background: var(--ok); }
+.nt-toast.lv-warn::before { background: var(--warn); }
+.nt-toast.lv-error::before { background: var(--err); }
+.nt-toast.out { animation: nt-out .16s ease-in forwards; }
+@keyframes nt-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes nt-out { to { opacity: 0; transform: translateY(8px); } }
+.nt-toast-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.nt-toast-title { font-size: 12.5px; color: var(--txt); font-weight: 600; word-break: break-word; }
+.nt-toast-text { font-size: 11.5px; color: var(--dim); line-height: 1.55; word-break: break-word; }
+.nt-toast-x {
+  flex: none; background: transparent; border: none; color: var(--dim2);
+  font-size: 11px; padding: 0 2px; cursor: pointer;
+}
+.nt-toast-x:hover { color: var(--txt); background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .nt-toast, .nt-toast.out { animation: none; }
+}
+
 /* 日志页：单列放宽，列表跟着视口高度走。 */
 .panels.wide { grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
 .loglist.tall { max-height: calc(100vh - 300px); min-height: 360px; }

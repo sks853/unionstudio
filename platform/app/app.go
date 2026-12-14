@@ -229,6 +229,19 @@ func New(opts Options) (*App, error) {
 	pm.SetPaths(dir, sharedRoot)
 	// 产品名传给插件：插件页面标题与自报名称读它，避免插件里再写死一个名字。
 	pm.SetProduct(name)
+	// 插件写日志、发通知都落到平台自己的能力上：日志进日志中心（按插件分组件），
+	// 通知进通知中心（落盘、进铃铛、右下角弹一下）。插件作者不用自己造一套。
+	pm.SetHooks(
+		func(pluginID, level, msg string) { logger.Logf(toLogLevel(level), "plugin/"+pluginID, "%s", msg) },
+		func(pluginID, level, text string) {
+			notes.Publish(notify.In{
+				Level:  notifyLevel(level),
+				Source: "插件 " + pluginID,
+				Title:  text,
+				Fields: map[string]string{"plugin": pluginID},
+			})
+		},
+	)
 	admin.m = pm
 
 	renderer, err := web.New(opts.Pages)
@@ -291,6 +304,7 @@ func New(opts Options) (*App, error) {
 		Logs:          logs,
 		Notifications: notes,
 		Modules:       opts.Modules,
+		Hosts:         hosts,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
 			Lang: strings.TrimSpace(opts.Lang),
@@ -684,6 +698,34 @@ func (a *App) release() {
 }
 
 // ---------- 小工具 ----------
+
+// toLogLevel 把插件协议的日志级别翻成平台日志级别；认不出的按 info。
+func toLogLevel(v string) logx.Level {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "debug":
+		return logx.Debug
+	case "warn", "warning":
+		return logx.Warn
+	case "error", "err":
+		return logx.Error
+	default:
+		return logx.Info
+	}
+}
+
+// notifyLevel 把同一个级别翻成通知中心那套：通知没有 debug 档，降到 info。
+func notifyLevel(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "warn", "warning":
+		return notify.LevelWarn
+	case "error", "err":
+		return notify.LevelError
+	case "success", "ok":
+		return notify.LevelSuccess
+	default:
+		return notify.LevelInfo
+	}
+}
 
 // resolveShared 把配置里的共享根解析成绝对路径：支持 ~ 展开，
 // 相对路径按实例根解析（这样整份实例目录搬走时共享根不会指到别处）。

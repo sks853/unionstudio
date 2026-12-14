@@ -220,3 +220,43 @@ func TestMethodsListed(t *testing.T) {
 		}
 	}
 }
+
+// 通知必须同时交给平台：只写进 State 的话，用户关掉页面就再也看不到。
+func TestNotifyReachesPlatform(t *testing.T) {
+	d := newTestDispatcher()
+	var gotLevel, gotText string
+	r := d.Handle(Call{
+		Method: "notify",
+		Params: json.RawMessage(`{"level":"warn","text":"磁盘快满了"}`),
+		State:  NewState(),
+		Notify: func(level, text string) { gotLevel, gotText = level, text },
+	})
+	if !r.OK {
+		t.Fatalf("发通知应成功: %+v", r)
+	}
+	if gotLevel != "warn" || gotText != "磁盘快满了" {
+		t.Fatalf("平台没收到通知: %q %q", gotLevel, gotText)
+	}
+	if n := d.Catalog(); len(n) == 0 {
+		t.Fatal("能力表不该是空的")
+	}
+}
+
+// 能力表只列真正注册的方法，并且带中文说明——插件作者要能当文档看。
+func TestCatalogDescribesMethods(t *testing.T) {
+	d := newTestDispatcher()
+	byName := map[string]Method{}
+	for _, m := range d.Catalog() {
+		byName[m.Name] = m
+	}
+	n, ok := byName["notify"]
+	if !ok {
+		t.Fatal("能力表里没有 notify")
+	}
+	if n.Title == "notify" || n.Summary == "" {
+		t.Fatalf("notify 缺说明: %+v", n)
+	}
+	if _, ok := byName["nope.method"]; ok {
+		t.Fatal("没注册的方法不该出现在能力表里")
+	}
+}

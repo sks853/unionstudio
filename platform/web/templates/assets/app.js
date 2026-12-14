@@ -653,9 +653,13 @@
     var readAllBtn = document.getElementById('nt-read-all');
     var clearBtn = document.getElementById('nt-clear');
     var closeBtn = document.getElementById('nt-close');
+    var toasts = document.getElementById('nt-toasts');
 
     var loading = false;
     var opened = false;
+    // 已提示过的通知 id：一次新通知只弹一张卡，重渲染不重复弹。
+    var toasted = {};
+    var primed = false;
 
     function setBadge(unread) {
       var n = unread || 0;
@@ -673,6 +677,64 @@
       if (!errorBox) return;
       errorBox.textContent = msg || '';
       errorBox.hidden = !msg;
+    }
+
+    // toastOne 在右下角弹一张卡：标题 + 正文，5 秒自动收起，点卡片展开通知中心。
+    // 错误级多留 3 秒——需要人接手的东西不该和普通提示一样快消失。
+    function toastOne(it) {
+      if (!toasts) return;
+      var card = el('div', 'nt-toast lv-' + (it.level || 'info'));
+      card.setAttribute('role', 'status');
+      var main = el('div', 'nt-toast-main');
+      var titleText = it.title || '';
+      if (it.key) {
+        var tk = t(it.key);
+        if (tk && tk !== it.key) titleText = tk;
+      }
+      main.appendChild(el('div', 'nt-toast-title', titleText));
+      if (it.body) main.appendChild(el('div', 'nt-toast-text', it.body));
+      card.appendChild(main);
+
+      var x = el('button', 'nt-toast-x', '✕');
+      x.type = 'button';
+      x.setAttribute('aria-label', t('notify.delete'));
+      card.appendChild(x);
+
+      var timer = setTimeout(dismiss, it.level === 'error' ? 8000 : 5000);
+      function dismiss() {
+        clearTimeout(timer);
+        if (!card.parentNode) return;
+        card.classList.add('out');
+        setTimeout(function () { card.remove(); }, 180);
+      }
+      x.addEventListener('click', function (ev) { ev.stopPropagation(); dismiss(); });
+      card.addEventListener('click', function () {
+        dismiss();
+        openPop();
+        if (it.id && !it.read) {
+          api('/api/notifications/' + encodeURIComponent(it.id) + '/read', { method: 'POST' })
+            .then(load).catch(function () { /* 已读失败不影响展开 */ });
+        }
+      });
+      toasts.appendChild(card);
+      // 屏幕上的卡片最多 4 张：更早的让位，避免一屏糊满提示。
+      while (toasts.children.length > 4) toasts.firstElementChild.remove();
+    }
+
+    // toastNew 只对"这次打开页面之后新到的"通知弹卡：首屏那批历史属于记录，
+    // 一进来就四连弹只会把用户已经看过的东西再吵一遍。
+    function toastNew(items) {
+      if (!primed) {
+        items.forEach(function (it) { toasted[it.id] = true; });
+        primed = true;
+        return;
+      }
+      items.forEach(function (it) {
+        if (!toasted[it.id]) {
+          toasted[it.id] = true;
+          toastOne(it);
+        }
+      });
     }
 
     function itemNode(it) {
@@ -736,6 +798,7 @@
       }
       if (readAllBtn) readAllBtn.disabled = ((data && data.unread) || 0) === 0;
       if (clearBtn) clearBtn.disabled = items.length === 0;
+      toastNew(items);
       // 列表整体重建：通知量级小，保住滚动位置比省几次 DOM 创建更划算。
       var keepTop = list.scrollTop;
       list.textContent = '';
@@ -817,11 +880,15 @@
     }
 
     // 未读数随全站状态走：不打开浮层也能看到有没有新消息。
+    var lastUnread = 0;
     window.addEventListener('status', function (e) {
       var n = (e.detail && e.detail.notifications) || {};
-      setBadge(n.unread);
-      // 浮层开着时顺带刷新列表，新通知不用等用户手动点刷新。
-      if (opened) load();
+      var unread = n.unread || 0;
+      setBadge(unread);
+      // 浮层开着时顺带刷新列表；没开时只在未读变多时拉一次，
+      // 目的只有一个——让新到的那条能弹到右下角。
+      if (opened || unread > lastUnread) load();
+      lastUnread = unread;
     });
 
     load();

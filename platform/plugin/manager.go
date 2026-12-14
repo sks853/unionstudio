@@ -190,6 +190,11 @@ type Manager struct {
 	guard    *auth.Set
 	compiled map[string]bool
 
+	// logf / noticef 把插件通过宿主写出来的日志与通知交给平台。
+	// 没注入时退回标准库日志，绝不假装写进了系统日志或通知中心。
+	logf    func(pluginID, level, msg string)
+	noticef func(pluginID, level, text string)
+
 	mu      sync.RWMutex
 	items   map[string]*entry
 	applied string // 上次应用过的配置指纹，用来判断配置文件改动要不要重建
@@ -224,6 +229,15 @@ func (m *Manager) SetGuard(set *auth.Set, compiled []string) {
 	m.mu.Lock()
 	m.guard = set
 	m.compiled = ids
+	m.mu.Unlock()
+}
+
+// SetHooks 注入日志与通知的落地方式：日志进平台日志，通知进通知中心。
+// 两者都可为 nil，为空时插件日志走标准库、通知只留在插件面板。
+func (m *Manager) SetHooks(logf func(pluginID, level, msg string), noticef func(pluginID, level, text string)) {
+	m.mu.Lock()
+	m.logf = logf
+	m.noticef = noticef
 	m.mu.Unlock()
 }
 
@@ -1143,6 +1157,10 @@ func (m *Manager) hostFor(e *entry) hostFunc {
 	caps := append([]string(nil), e.capable...)
 	e.mu.Unlock()
 
+	m.mu.RLock()
+	logf, noticef := m.logf, m.noticef
+	m.mu.RUnlock()
+
 	base := host.Call{
 		PluginID:     id,
 		Fields:       fields,
@@ -1152,7 +1170,16 @@ func (m *Manager) hostFor(e *entry) hostFunc {
 		Now:          m.now,
 		Mask:         MaskSecret,
 		Logf: func(level, msg string) {
+			if logf != nil {
+				logf(id, level, msg)
+				return
+			}
 			log.Printf("[插件 %s][%s] %s", id, level, msg)
+		},
+		Notify: func(level, text string) {
+			if noticef != nil {
+				noticef(id, level, text)
+			}
 		},
 	}
 	return func(f HostFrame) HostReply {

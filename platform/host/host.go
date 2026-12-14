@@ -119,6 +119,9 @@ type Call struct {
 	// Mask 给凭据打码，由插件包提供，避免两处各写一份规则。
 	Mask func(string) string
 	Logf func(level, msg string)
+	// Notify 把插件发出的通知交给平台：进了通知中心才会落盘、进铃铛、
+	// 弹右下角提示；只存在 State 里的话，用户关掉页面就再也看不到。
+	Notify func(level, text string)
 }
 
 func (c Call) now() time.Time {
@@ -195,6 +198,58 @@ func (d *Dispatcher) Methods() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// Method 是一条宿主方法给插件作者看的说明。名称是协议里写的字，说明用中文。
+type Method struct {
+	Name    string `json:"name"`
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	Params  string `json:"params"`
+}
+
+// Catalog 返回当前这一版真正注册了的方法说明，顺序与 Methods 一致。
+// 插件作者据此知道"现在能要什么"，不用去翻代码或猜。
+func (d *Dispatcher) Catalog() []Method {
+	names := d.Methods()
+	out := make([]Method, 0, len(names))
+	for _, n := range names {
+		out = append(out, describe(n))
+	}
+	return out
+}
+
+// describe 是方法说明表。产品追加的方法不在这张表里，就照实说"产品自定义"，
+// 不编一段听起来合理的假说明。
+func describe(name string) Method {
+	m := Method{Name: name, Title: name}
+	switch name {
+	case "log.write":
+		m.Title, m.Summary, m.Params = "写日志", "写进平台日志中心，按插件分组，可在「日志」页按级别查看。", "level, msg, fields"
+	case "notify":
+		m.Title, m.Summary, m.Params = "发通知", "进通知中心：落盘、进铃铛、右下角弹一下；每分钟最多 10 条。", "level, text"
+	case "progress.report":
+		m.Title, m.Summary, m.Params = "上报进度", "给界面显示当前阶段与完成量，只做展示，不参与调度。", "phase, done, total"
+	case "config.get":
+		m.Title, m.Summary, m.Params = "读配置", "读本插件清单里声明过的参数；凭据类只返回打码后的值。", "无"
+	case "secret.get":
+		m.Title, m.Summary, m.Params = "读凭据", "按 key 取一项凭据原文，只能取自己清单里声明过的。", "key"
+	case "download.enqueue":
+		m.Title, m.Summary, m.Params = "排下载", "把下载交给平台队列，落盘路径被限制在本插件自己的目录。", "url, dest, sha256, size"
+	case "download.status":
+		m.Title, m.Summary, m.Params = "查下载", "查一个下载任务的进度与状态。", "id"
+	case "download.list":
+		m.Title, m.Summary, m.Params = "列下载", "列本插件发起的全部下载任务。", "无"
+	case "download.cancel":
+		m.Title, m.Summary, m.Params = "取消下载", "取消一个下载任务并清理临时文件。", "id"
+	case "plugin.set_enabled":
+		m.Title, m.Summary, m.Params = "启停插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id, enabled"
+	case "plugin.remove":
+		m.Title, m.Summary, m.Params = "移除插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id"
+	default:
+		m.Summary = "产品自定义的宿主方法，参数与语义见该产品的文档。"
+	}
+	return m
 }
 
 // Handle 分发一次调用。未注册的方法回 UNSUPPORTED——插件据此知道是平台
@@ -340,6 +395,10 @@ func notify(c Call) Reply {
 
 	if c.Logf != nil {
 		c.Logf(normalizeLevel(p.Level), text)
+	}
+	// 通知中心是给人看的那一份，State 是给插件面板看的那一份：两边都要写。
+	if c.Notify != nil {
+		c.Notify(normalizeLevel(p.Level), text)
 	}
 	return ok(struct{}{})
 }
