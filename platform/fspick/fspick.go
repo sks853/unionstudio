@@ -40,6 +40,9 @@ type Listing struct {
 	Entries   []Entry `json:"entries"`          // 当前目录下的条目，目录在前
 	Truncated bool    `json:"truncated,omitempty"`
 	Mode      string  `json:"mode"` // file / dir / both，回显给界面决定能不能点「选择」
+	// Home 是当前用户的主目录。界面第一次打开、又没有历史位置时直接用这里，
+	// 别让用户先对着一排盘符自己挑。
+	Home string `json:"home,omitempty"`
 }
 
 // Options 是浏览参数，全部来自查询串，已由调用方归一。
@@ -67,7 +70,11 @@ func List(path string, o Options) (Listing, error) {
 
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return Listing{Roots: roots(), Mode: mode}, nil
+		out := Listing{Roots: roots(), Mode: mode}
+		if home, err := os.UserHomeDir(); err == nil {
+			out.Home = home
+		}
+		return out, nil
 	}
 
 	abs, err := filepath.Abs(path)

@@ -51,6 +51,45 @@
     return parts.length ? parts[parts.length - 1] : p;
   }
 
+  // ---------- 图标 ----------
+//
+// 按类型给一页纸/一个文件夹上色，和编辑器里的资源管理器一个套路：一眼能分出
+// 目录、源码、配置、文档、图片、包。图形全是内联 SVG，不引外部图集、不依赖字体。
+
+var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.7.6-1.3 1.3-1.3h3l1.3 1.6h5.2c.7 0 1.3.6 1.3 1.3v7.2c0 .7-.6 1.3-1.3 1.3H2.9c-.7 0-1.3-.6-1.3-1.3z"/></svg>';
+  var SVG_DIR_OPEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.7.6-1.3 1.3-1.3h3l1.3 1.6h5.2c.7 0 1.3.6 1.3 1.3v7.2c0 .7-.6 1.3-1.3 1.3H2.9c-.7 0-1.3-.6-1.3-1.3z"/><path class="fold" d="M1.6 3.9h12.1v1.2H1.6z"/></svg>';
+  var SVG_PAGE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 1.7h5.2l3.9 3.9v8.3c0 .6-.5 1.1-1.1 1.1H3.4c-.6 0-1.1-.5-1.1-1.1V2.8c0-.6.5-1.1 1.1-1.1z"/><path class="fold" d="M8.6 1.7l3.9 3.9H9.2c-.3 0-.6-.3-.6-.6z"/></svg>';
+
+  // 文件类型 → 类别（决定颜色）。只认常见后缀，认不出就给中性色。
+  var EXT_KIND = {
+    go: 'code', c: 'code', h: 'code', hpp: 'code', cpp: 'code', cc: 'code', cs: 'code',
+    java: 'code', kt: 'code', py: 'code', rs: 'code', rb: 'code', php: 'code', lua: 'code',
+    js: 'code', mjs: 'code', ts: 'code', tsx: 'code', jsx: 'code',
+    json: 'config', yaml: 'config', yml: 'config', toml: 'config', ini: 'config', conf: 'config',
+    xml: 'config', env: 'config', mod: 'config', sum: 'config',
+    md: 'doc', txt: 'doc', rst: 'doc', pdf: 'doc', doc: 'doc', docx: 'doc',
+    html: 'web', htm: 'web', css: 'web', scss: 'web', vue: 'web',
+    png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', webp: 'image', ico: 'image',
+    zip: 'pack', '7z': 'pack', rar: 'pack', gz: 'pack', tar: 'pack',
+    exe: 'bin', dll: 'bin', so: 'bin', bat: 'bin', cmd: 'bin', sh: 'bin', ps1: 'bin'
+  };
+
+  function kindOf(name) {
+    var base = String(name || '').toLowerCase();
+    if (base === '.gitignore' || base === '.gitattributes' || base === 'dockerfile' || base === 'makefile') return 'config';
+    var ext = base.indexOf('.') >= 0 ? base.split('.').pop() : '';
+    return EXT_KIND[ext] || 'file';
+  }
+
+  function iconHtml(name, isDir, open) {
+    var kind = isDir ? (open ? 'dir-open' : 'dir') : kindOf(name);
+    var body = isDir ? (open ? SVG_DIR_OPEN : SVG_DIR) : SVG_PAGE;
+    return '<span class="us-ic us-ic-' + kind + '">' + body + '</span>';
+  }
+
+  // 供产品页面复用（设计器的工程树也用这一套图标，避免两处画得不一样）。
+  window.USIcons = { html: iconHtml, kindOf: kindOf };
+
   function iconOf(e) {
     if (e.dir) return '▸';
     var ext = (e.name.split('.').pop() || '').toLowerCase();
@@ -178,6 +217,11 @@
       return adapter.list(path || '', { mode: S.opts.mode === 'pick' && S.opts.select === 'dir' ? 'dir' : 'both' })
         .then(function (d) {
           if (S.destroyed) return d;
+          // 没有指定起点、也没有范围时，直接进用户主目录：一排盘符不是"文件浏览器"，
+          // 主目录才是人真正想开始的地方；盘符仍可通过「上一级」找到。
+          if (!path && !S.opts.root && !S.opts.start && d.home) {
+            return navigate(d.home);
+          }
           var p = d.path || '';
           S.cur = p;
           S.parent = d.parent || '';
@@ -304,11 +348,15 @@
       var r = el('div', 'us-ex-row');
       r.dataset.path = e.path;
       r.dataset.dir = e.dir ? '1' : '0';
-      r.style.paddingLeft = (6 + depth * 14) + 'px';
+      var ind = el('span', 'us-ex-ind');
+      for (var i = 0; i < depth; i++) ind.appendChild(el('i'));
+      r.appendChild(ind);
       if (S.sel.indexOf(e.path) >= 0) r.classList.add('on');
 
-      var arrow = el('span', 'us-ex-arrow', e.dir ? (n.open ? '▾' : '▸') : '');
-      var ico = el('span', 'us-ex-ic', iconOf(e));
+      var arrow = el('span', 'us-ex-arrow' + (n.open ? ' open' : ''), e.dir ? '' : '');
+      if (e.dir) arrow.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5l4.6 4.5L6 12.5"/></svg>';
+      var ico = el('span', 'us-ex-ic');
+      ico.innerHTML = iconHtml(e.name, e.dir, n.open);
       var nm = el('span', 'us-ex-nm', e.name);
 
       r.appendChild(arrow);
@@ -330,9 +378,13 @@
 
     function editRow(dirPath, depth) {
       var r = el('div', 'us-ex-row editing');
-      r.style.paddingLeft = (6 + depth * 14) + 'px';
+      var ind = el('span', 'us-ex-ind');
+      for (var i = 0; i < depth; i++) ind.appendChild(el('i'));
+      r.appendChild(ind);
       r.appendChild(el('span', 'us-ex-arrow', ''));
-      r.appendChild(el('span', 'us-ex-ic', S.edit.kind === 'mkdir' ? '▸' : '·'));
+      var ico = el('span', 'us-ex-ic');
+      ico.innerHTML = iconHtml('', S.edit.kind === 'mkdir', false);
+      r.appendChild(ico);
       var inp = el('input', 'us-ex-name');
       inp.placeholder = S.edit.kind === 'mkdir' ? T('explorer.name.dir', '文件夹名') : T('explorer.name.file', '文件名');
       r.appendChild(inp);

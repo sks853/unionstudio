@@ -123,36 +123,77 @@
 .us-ex-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 3px 8px 3px 6px;
-  border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 8px 0 8px;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--txt);
   cursor: default;
   user-select: none;
 }
 
 .us-ex-row:hover { background: var(--hoverline); }
-.us-ex-row.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.us-ex-row.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .us-ex-row.editing { background: var(--panel2); }
+
+/* 缩进：每一层是一条宽度 14px 的竖线，像编辑器那样把层级连起来。 */
+.us-ex-ind { flex: none; display: flex; height: 22px; }
+.us-ex-ind i {
+  display: block;
+  width: 14px;
+  height: 100%;
+  background: linear-gradient(to right, transparent 6px, color-mix(in srgb, var(--txt) 16%, transparent) 6px, color-mix(in srgb, var(--txt) 16%, transparent) 7px, transparent 7px);
+}
 
 .us-ex-arrow {
   flex: none;
-  width: 12px;
-  font-size: 10px;
-  text-align: center;
+  width: 14px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--dim);
   cursor: pointer;
 }
 
+.us-ex-arrow svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .12s ease;
+}
+
+.us-ex-arrow.open svg { transform: rotate(90deg); }
+
 .us-ex-ic {
   flex: none;
-  width: 14px;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  text-align: center;
-  color: var(--dim);
+  width: 16px;
+  height: 22px;
+  display: flex;
+  align-items: center;
 }
+
+.us-ic { display: block; width: 16px; height: 16px; }
+.us-ic svg { width: 16px; height: 16px; display: block; }
+.us-ic svg path { fill: currentColor; }
+.us-ic svg path.fold { fill: rgba(0, 0, 0, .28); }
+
+.us-ic-dir { color: #8b7fd6; }
+.us-ic-dir-open { color: #a294e8; }
+.us-ic-code { color: #4b9cf5; }
+.us-ic-config { color: #d3ad4f; }
+.us-ic-doc { color: #9aa7b8; }
+.us-ic-web { color: #e08a4a; }
+.us-ic-image { color: #57ab5a; }
+.us-ic-pack { color: #c98a3f; }
+.us-ic-bin { color: #c96e78; }
+.us-ic-file { color: #78869a; }
 
 .us-ex-nm {
   flex: 1;
