@@ -315,7 +315,8 @@
 .us-ex-name:focus { outline: none; }
 
 .us-ex-spin { flex: none; color: var(--dim2); font-size: 11px; }
-.us-ex-err { flex: none; color: var(--warn); font-size: 11px; cursor: help; }
+.us-ex-err { flex: none; color: var(--warn); font-size: 11px; cursor: pointer; }
+.us-ex-err:hover { color: var(--fg); text-decoration: underline; }
 
 .us-ex-empty {
   padding: 18px 10px;

@@ -584,14 +584,36 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         bindEditInput(inp, e.path, e.dir);
       }
       if (n.loading) r.appendChild(el('span', 'us-ex-spin', '…'));
-      // 打不开的目录只给一个记号，完整原因挂在提示里：一行黄字会把树挤歪，
-      // 而且多半是"没有权限"这种不该占地方的信息。
+      // 打不开的目录：给一个能读的短原因，完整报错挂提示里；点它就地重试。
       if (n.err) {
-        var warn = el('span', 'us-ex-err', '⚠');
-        warn.title = n.err;
+        var warn = el('span', 'us-ex-err', '⚠ ' + errShort(n.err));
+        warn.title = n.err + '\n（点一下重试）';
+        warn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var nn = node(e.path);
+          nn.err = '';
+          nn.loaded = false;
+          nn.loading = false;
+          nn.open = true;
+          loadKids(e.path);
+          render();
+        });
         r.appendChild(warn);
       }
       return r;
+    }
+
+    // errShort 把服务端/浏览器的错误折成一句人话：整句铺在行上会把树挤歪，
+    // 只留 ⚠ 又等于没说，取中间。
+    function errShort(text) {
+      var s = String(text || '');
+      if (/denied|拒绝访问|eacces|eperm|权限/i.test(s)) return T('explorer.err.denied', '没有权限');
+      if (/failed to fetch|fetch failed|networkerror|load failed|network|连不上/i.test(s)) {
+        return T('explorer.err.offline', '连不上平台服务');
+      }
+      if (/not exist|找不到|no such file|enoent/i.test(s)) return T('explorer.err.gone', '已经不存在');
+      if (/不是目录|not a directory/i.test(s)) return T('explorer.err.notdir', '不是目录');
+      return T('explorer.err.generic', '读不出来');
     }
 
     function editRow(dirPath, depth) {
