@@ -324,7 +324,7 @@ func TestPluginCallDepthLimited(t *testing.T) {
 
 // plugin.list 不列自己：插件发现自己没有意义，还容易写成自调。
 func TestPluginListSkipsSelf(t *testing.T) {
-	p := &fakePeers{items: []Peer{{ID: "a"}, {ID: "b", Name: "乙"}}}
+	p := &fakePeers{items: []Peer{{ID: "a"}, {ID: "b", Name: "乙"}}, rev: "v1"}
 	d := New()
 	d.RegisterCore(Core{Peers: p})
 	r := d.Handle(Call{PluginID: "a", Method: "plugin.list", Params: json.RawMessage(`{}`)})
@@ -332,6 +332,9 @@ func TestPluginListSkipsSelf(t *testing.T) {
 		t.Fatalf("应成功，得到 %+v", r)
 	}
 	items, _ := r.Result.(map[string]any)["items"].([]Peer)
+	if rev, _ := r.Result.(map[string]any)["rev"].(string); rev != "v1" {
+		t.Fatalf("指纹应原样带回，得到 %q", rev)
+	}
 	if len(items) != 1 || items[0].ID != "b" {
 		t.Fatalf("只该剩下 b，得到 %+v", items)
 	}
@@ -339,12 +342,19 @@ func TestPluginListSkipsSelf(t *testing.T) {
 
 type fakePeers struct {
 	items  []Peer
+	rev    string
 	called string
 }
 
 func (f *fakePeers) List() []Peer { return f.items }
 
+func (f *fakePeers) Rev() string { return f.rev }
+
 func (f *fakePeers) Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error) {
 	f.called = id + "/" + op
 	return map[string]any{"ok": true}, nil
 }
+
+
+
+

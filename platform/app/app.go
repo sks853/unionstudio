@@ -715,6 +715,13 @@ func (p *peersAdapter) List() []host.Peer {
 	return p.m.PeerList()
 }
 
+func (p *peersAdapter) Rev() string {
+	if p == nil || p.m == nil {
+		return ""
+	}
+	return p.m.CatalogRev()
+}
+
 func (p *peersAdapter) Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error) {
 	if p == nil || p.m == nil {
 		return nil, errors.New("本进程没有装配插件管理器")

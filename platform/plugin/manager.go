@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"os"
@@ -339,6 +340,28 @@ func (m *Manager) SyncConfig(ctx context.Context) {
 	if err := m.Reload(ctx); err != nil {
 		log.Printf("[插件] 重新加载失败: %v", err)
 	}
+}
+
+// CatalogRev 是插件目录的指纹：谁在、什么版本、哪些操作、健不健康、有没有入口。
+// 取的是当下状态而不是缓存，所以它能真实反映「目录刚变过」。
+func (m *Manager) CatalogRev() string {
+	h := fnv.New64a()
+	for _, p := range m.PeerList() {
+		_, _ = io.WriteString(h, p.ID)
+		_, _ = io.WriteString(h, "\x00"+p.Version)
+		_, _ = io.WriteString(h, "\x00"+p.Kind)
+		if p.Healthy {
+			_, _ = io.WriteString(h, "\x00h")
+		}
+		for _, op := range p.Ops {
+			_, _ = io.WriteString(h, "\x00"+op)
+		}
+		for _, mt := range p.Mounts {
+			_, _ = io.WriteString(h, "\x00"+mt)
+		}
+		_, _ = io.WriteString(h, "\x01")
+	}
+	return fmt.Sprintf("%x", h.Sum64())
 }
 
 // PeerList 返回「能调谁」：只列启用且加载成功的插件，附带各自声明的操作。

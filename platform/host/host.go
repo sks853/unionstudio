@@ -294,7 +294,7 @@ func describe(name string) Method {
 	case "plugin.remove":
 		m.Title, m.Summary, m.Params = "移除插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id"
 	case "plugin.list":
-		m.Title, m.Summary, m.Params = "列插件", "列当前启用中的插件：标识、名称、版本、各自声明的操作、是否健康、页面入口。用来发现能调谁；不含别家配置。", "无"
+		m.Title, m.Summary, m.Params = "列插件", "列当前启用中的插件：标识、名称、版本、各自声明的操作、是否健康、页面入口；同时给目录指纹 rev，变了才需要重看。不含别家配置。", "无"
 	case "plugin.call":
 		m.Title, m.Summary, m.Params = "调插件", "调另一个插件的一次操作并等结果：要走对方清单里声明过的 op；只能调自己清单 calls 里放行的插件；调用链最多 3 层。", "id, op, args"
 	case "i18n.get":
@@ -369,6 +369,9 @@ type Peer struct {
 // 权限由清单里的 calls 决定，实现方只管执行。
 type Peers interface {
 	List() []Peer
+	// Rev 是目录的指纹：内容（谁、什么版本、哪些操作、健不健康）变了它就变。
+	// 插件据此轮询「有没有变化」，不用每次自己比一遍。
+	Rev() string
 	Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error)
 }
 
@@ -628,7 +631,10 @@ func pluginRemove(pa PluginAdmin) Handler {
 	}
 }
 
-// pluginList 列出启用中的插件。只给 id/名称/版本/种类/操作，不给别家配置。
+// pluginList 列出启用中的插件，并给一个内容指纹。
+//
+// 指纹是给调用方判断「目录有没有变」用的：插件可以隔一会儿取一次，
+// rev 没变就不用重画。这里只做轮询，不推送——平台主动发帧要另加协议。
 func pluginList(p Peers) Handler {
 	return func(c Call) Reply {
 		all := p.List()
@@ -639,7 +645,7 @@ func pluginList(p Peers) Handler {
 			}
 			out = append(out, it)
 		}
-		return ok(map[string]any{"items": out})
+		return ok(map[string]any{"rev": p.Rev(), "items": out})
 	}
 }
 
