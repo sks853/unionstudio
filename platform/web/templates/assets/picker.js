@@ -64,6 +64,18 @@
   var keyHandler = null;
   var ex = null;        // 当前的资源管理器实例
 
+  // 记住上次停在哪：下次打开直接从那里继续，不用每次从盘符重新点。
+  var LAST_KEY = 'us.pick.dir';
+  function lastDir() {
+    try { return window.localStorage.getItem(LAST_KEY) || ''; } catch (_) { return ''; }
+  }
+  function saveDir(p) {
+    if (!p) return;
+    var i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+    if (i <= 0) return;
+    try { window.localStorage.setItem(LAST_KEY, p.slice(0, i)); } catch (_) { /* 记不住就算了 */ }
+  }
+
   function build() {
     var root = el('div', 'us-pk');
     root.hidden = true;
@@ -73,8 +85,6 @@
       '    <select class="us-pk-filter" hidden></select>' +
       '    <button type="button" class="mini ghost" data-act="close" aria-label="close">✕</button></div>' +
       '  <div class="us-pk-body"></div>' +
-      '  <div class="us-pk-foot"><span class="us-pk-sel"></span><span class="spacer"></span>' +
-      '    <button type="button" class="mini ghost" data-act="cancel"></button></div>' +
       '</div>';
     document.body.appendChild(root);
 
@@ -93,9 +103,7 @@
       root: box,
       title: box.querySelector('#us-pk-title'),
       filter: box.querySelector('.us-pk-filter'),
-      body: box.querySelector('.us-pk-body'),
-      sel: box.querySelector('.us-pk-sel'),
-      cancel: box.querySelector('[data-act="cancel"]')
+      body: box.querySelector('.us-pk-body')
     };
   }
 
@@ -112,7 +120,7 @@
         q.push('mode=' + (o.mode === 'dir' ? 'dir' : 'both'));
         if (o.ext) q.push('ext=' + encodeURIComponent(o.ext));
         q.push('limit=2000');
-        return api('/api/fs?' + q.join('&'));
+        return api((o.fsUrl || '/api/fs') + '?' + q.join('&'));
       },
       op: function () { return Promise.reject(new Error(T('picker.readonly', '这里只读'))); }
     };
@@ -125,10 +133,7 @@
     u.title.textContent = opts.title || (opts.mode === 'dir'
       ? T('picker.title.dir', '选择文件夹')
       : T('picker.title.file', '选择文件'));
-    u.cancel.textContent = T('picker.cancel', '取消');
-    u.sel.textContent = opts.mode === 'dir'
-      ? T('picker.hint.current', '未选择时取当前目录')
-      : T('picker.hint.none', '未选择');
+    // 提示与「确定」都在树底部那一行（资源管理器自己的底栏），这里不再画第二套。
 
     // 扩展名过滤：filters 里每项 {name, ext:[...]}，合成一个下拉，改变时重挂树。
     if (opts.filters && opts.filters.length) {
@@ -142,7 +147,13 @@
         o.value = String(i);
         u.filter.appendChild(o);
       });
-      u.filter.value = '';
+      // 只有一个过滤项时直接选中它：调用方既然指明了要什么，就别让用户再挑一次。
+      if (opts.filters.length === 1) {
+        u.filter.value = '0';
+        st.ext = (opts.filters[0].ext || []).join(',');
+      } else {
+        u.filter.value = '';
+      }
       u.filter.onchange = function () {
         var i = u.filter.value;
         st.ext = i === '' ? '' : ((opts.filters[+i].ext || []).join(','));
@@ -160,7 +171,7 @@
     document.addEventListener('keydown', keyHandler, true);
 
     var p = new Promise(function (res) { st.resolve = res; });
-    mountExplorer(opts.start || '');
+    mountExplorer(opts.start || lastDir());
     return p;
   }
 
@@ -169,29 +180,29 @@
     if (ex) { ex.destroy(); ex = null; }
     u.body.textContent = '';
     ex = window.USExplorer.mount(u.body, {
-      adapter: pickAdapter({ mode: st.opts.mode, ext: st.ext }),
+      adapter: pickAdapter({ mode: st.opts.mode, ext: st.ext, fsUrl: st.opts.fsUrl }),
       mode: 'pick',
       // 选择器不锁范围：它本来就要能挑到别的磁盘。
       select: st.opts.mode === 'dir' ? 'dir' : 'any',
       multiple: !!st.opts.multiple,
       writable: false,
       addressBar: true,
+      // 标题与关闭在弹层头上，树不要再画一条同名标题。
+      head: false,
       start: start || '',
       title: T('picker.title.browse', '浏览'),
       accept: st.opts.accept,
-      onSelect: function (paths) {
-        u.sel.textContent = paths.length
-          ? T('picker.selected', '已选') + ' ' + paths.length + ' · ' + (paths[0].name || '')
-          : (st.opts.mode === 'dir' ? T('picker.hint.current', '未选择时取当前目录') : T('picker.hint.none', '未选择'));
-      },
+      onSelect: function () { /* 已选提示由树底栏自己给 */ },
       onPick: function (entries) {
         var paths = entries.map(function (e) { return e.path; });
         if (!paths.length) return;
+        saveDir(paths[0]);
         close({ target: 'local', mode: st.opts.mode, paths: paths, entries: entries });
       },
       onOpen: function (entry) {
         // 文件双击就是"选它并确定"，省一次点确定。
         if (st.opts.mode !== 'dir') {
+          saveDir(entry.path);
           close({ target: 'local', mode: st.opts.mode, paths: [entry.path], entries: [entry] });
         }
       }

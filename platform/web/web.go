@@ -308,6 +308,18 @@ func (r *Renderer) Dict(lang string) map[string]string {
 	return out
 }
 
+// AssetFS 把平台内置的前端资源目录暴露出来，给同生态产品复用。
+//
+// 资源管理器（explorer.js）与选择器（picker.js）是平台的基础能力：
+// 产品页面（比如设计器）不该各抄一份，直接从这里取同名资源即可。
+func AssetFS() fs.FS {
+	sub, err := fs.Sub(builtin, "templates/assets")
+	if err != nil {
+		return nil
+	}
+	return sub
+}
+
 // RegisterAsset 把产品自己的一份资源登记进壳子的资源表。
 // name 是 URL 里的文件名（如 usn.js），fsys/path 指向产品 embed 里的位置。
 // 同名的产品资源覆盖平台资源：产品换掉一份脚本不该改平台代码。

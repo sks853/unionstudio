@@ -116,14 +116,18 @@
     host.innerHTML = '';
     host.tabIndex = 0;
 
-    var head = el('div', 'us-ex-head');
-    var title = el('b', 'us-ex-title', opts.title || T('explorer.title', '文件'));
-    head.appendChild(title);
-    var more = el('button', 'us-ex-more');
-    more.type = 'button';
-    more.textContent = '⋯';
-    more.title = T('explorer.more', '更多操作');
-    head.appendChild(more);
+    // 选择器模式下不要把标题再画一遍：弹层头已经写了标题，这里只留树本体。
+    var head = null;
+    var more = null;
+    if (opts.head !== false) {
+      head = el('div', 'us-ex-head');
+      head.appendChild(el('b', 'us-ex-title', opts.title || T('explorer.title', '文件')));
+      more = el('button', 'us-ex-more');
+      more.type = 'button';
+      more.textContent = '⋯';
+      more.title = T('explorer.more', '更多操作');
+      head.appendChild(more);
+    }
 
     var bar = el('div', 'us-ex-bar');
     bar.hidden = !(S.pickMode || opts.addressBar);
@@ -155,7 +159,7 @@
     var menu = el('div', 'us-ex-menu');
     menu.hidden = true;
 
-    host.appendChild(head);
+    if (head) host.appendChild(head);
     host.appendChild(bar);
     host.appendChild(rootsBox);
     host.appendChild(tree);
@@ -562,7 +566,7 @@
       openMenu(ev.clientX, ev.clientY, r ? r.dataset.path : '');
     });
 
-    more.addEventListener('click', function (ev) {
+    if (more) more.addEventListener('click', function (ev) {
       ev.stopPropagation();
       var box = host.getBoundingClientRect();
       openMenu(box.left + 8, box.top + 32, S.sel.length === 1 ? S.sel[0] : '');

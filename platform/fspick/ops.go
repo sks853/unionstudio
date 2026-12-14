@@ -260,6 +260,37 @@ func checkName(name string) (string, error) {
 	return name, nil
 }
 
+// CheckFile 校验一个"由服务端自己读"的文件：必须存在、是普通文件、
+// 扩展名在允许清单里（不含点时忽略扩展名检查）。
+// 用途是安装插件这类"选路径而不是上传内容"的入口：路径是用户从资源管理器里
+// 挑的，但仍然要在服务端再核一次，不能只信前端。
+func CheckFile(path string, exts ...string) error {
+	abs, err := filepath.Abs(strings.TrimSpace(path))
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return fmt.Errorf("找不到这个文件: %s", abs)
+		}
+		return fmt.Errorf("读取文件信息失败: %s", abs)
+	}
+	if info.IsDir() {
+		return errors.New("这是一个目录，不是文件: " + abs)
+	}
+	if len(exts) == 0 {
+		return nil
+	}
+	got := strings.ToLower(strings.TrimPrefix(filepath.Ext(abs), "."))
+	for _, e := range exts {
+		if strings.EqualFold(strings.TrimPrefix(e, "."), got) {
+			return nil
+		}
+	}
+	return fmt.Errorf("只接受 %s 文件: %s", strings.Join(exts, " / "), filepath.Base(abs))
+}
+
 // statEntry 把落盘后的条目转成列表用的结构。
 func statEntry(path string) (Entry, error) {
 	info, err := os.Stat(path)

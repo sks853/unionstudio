@@ -26,6 +26,7 @@ import (
 	"unionstudio/platform/auth"
 	"unionstudio/platform/config"
 	"unionstudio/platform/download"
+	"unionstudio/platform/fspick"
 	"unionstudio/platform/host"
 	"unionstudio/platform/license"
 	"unionstudio/platform/listen"
@@ -228,6 +229,7 @@ func (s *Server) AdminHandler() http.Handler {
 	mux.HandleFunc("GET /api/plugins", s.handlePlugins)
 	mux.HandleFunc("POST /api/plugins/rescan", s.handlePluginsRescan)
 	mux.HandleFunc("POST /api/plugins/install", s.handlePluginInstall)
+	mux.HandleFunc("POST /api/plugins/install-path", s.handlePluginInstallPath)
 	mux.HandleFunc("POST /api/plugins/{id}/upgrade", s.handlePluginUpgrade)
 	mux.HandleFunc("POST /api/plugins/{id}/toggle", s.handlePluginToggle)
 	mux.HandleFunc("POST /api/plugins/{id}/config", s.handlePluginConfig)
@@ -872,6 +874,40 @@ func (s *Server) handlePluginInstall(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 	got, err := s.pm.Install(ctx, tmp.Name())
+	if err != nil {
+		writePluginErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// handlePluginInstallPath 从本机路径安装插件：POST /api/plugins/install-path
+//
+// 平台和插件包在同一台机器上，没必要让浏览器把几十兆的包再上传一遍：
+// 用户在资源管理器里选中的就是一个绝对路径，服务端直接读。
+func (s *Server) handlePluginInstallPath(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePlugins(w) {
+		return
+	}
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_body", "请求体不是合法 JSON")
+		return
+	}
+	p := strings.TrimSpace(req.Path)
+	if p == "" {
+		writeErr(w, http.StatusBadRequest, "bad_params", "缺少插件包路径")
+		return
+	}
+	if err := fspick.CheckFile(p, ".zip"); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_params", err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+	defer cancel()
+	got, err := s.pm.Install(ctx, p)
 	if err != nil {
 		writePluginErr(w, err)
 		return

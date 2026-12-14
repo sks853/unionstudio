@@ -99,6 +99,12 @@
   // api() 统一处理：网络错误、非 JSON 响应、后端错误体都抛成带可读 message 的 Error。
   async function api(path, options) {
     var opts = Object.assign({ headers: {} }, options || {});
+    // 传普通对象就按 JSON 发：fetch 不会自己序列化，不写这段服务端只会收到 [object Object]。
+    if (opts.body && typeof opts.body === 'object' && !(opts.body instanceof FormData) &&
+      !(opts.body instanceof Blob) && !(opts.body instanceof URLSearchParams)) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(opts.body);
+    }
     var res;
     try {
       res = await fetch(path, opts);
@@ -1449,23 +1455,53 @@
 
     var installBtn = document.getElementById('pl-install-btn');
     var fileInput = document.getElementById('pl-install-file');
-    if (installBtn && fileInput) {
-      installBtn.addEventListener('click', function () { fileInput.click(); });
-      // 空列表里的安装入口与工具栏那个是同一个动作。
-      var emptyInstall = document.getElementById('pl-install-empty');
-      if (emptyInstall) emptyInstall.addEventListener('click', function () { fileInput.click(); });
-      fileInput.addEventListener('change', async function () {
-        var file = fileInput.files && fileInput.files[0];
-        if (!file) return;
-        var fd = new FormData();
-        fd.append('file', file);
+    if (installBtn) {
+      // 插件包本来就在本机：用平台资源管理器挑路径，服务端直接读，
+      // 不再走"系统文件对话框 + 浏览器上传"那一套。
+      var startInstall = async function () {
+        if (!window.USPicker || !window.USPicker.pickFile) {
+          if (fileInput) fileInput.click();
+          return;
+        }
+        var last = '';
+        try { last = window.localStorage.getItem('us.install.dir') || ''; } catch (e) { last = ''; }
+        var picked = await window.USPicker.pickFile({
+          title: t('plugins.install_pick'),
+          start: last,
+          filters: [{ name: t('plugins.install_filter'), ext: ['zip'] }]
+        });
+        var path = Array.isArray(picked) ? picked[0]
+          : (picked && picked.paths ? picked.paths[0] : picked);
+        if (!path) return;
+        var slash = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+        if (slash > 0) {
+          try { window.localStorage.setItem('us.install.dir', path.slice(0, slash)); } catch (e) { /* 记不住就算了 */ }
+        }
         try {
-          await api('/api/plugins/install', { method: 'POST', body: fd });
+          await api('/api/plugins/install-path', { method: 'POST', body: { path: path } });
           hideError();
           refresh();
         } catch (e) { showError(e.message); }
-        fileInput.value = '';
-      });
+      };
+      installBtn.addEventListener('click', startInstall);
+      // 空列表里的安装入口与工具栏那个是同一个动作。
+      var emptyInstall = document.getElementById('pl-install-empty');
+      if (emptyInstall) emptyInstall.addEventListener('click', startInstall);
+      // 兜底：没有资源管理器时仍可上传。
+      if (fileInput) {
+        fileInput.addEventListener('change', async function () {
+          var file = fileInput.files && fileInput.files[0];
+          if (!file) return;
+          var fd = new FormData();
+          fd.append('file', file);
+          try {
+            await api('/api/plugins/install', { method: 'POST', body: fd });
+            hideError();
+            refresh();
+          } catch (e) { showError(e.message); }
+          fileInput.value = '';
+        });
+      }
     }
 
     var rescanBtn = document.getElementById('pl-rescan-btn');

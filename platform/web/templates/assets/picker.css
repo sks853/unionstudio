@@ -35,7 +35,12 @@
   background: var(--panel2);
 }
 
-.us-pk-head b { font-size: 13.5px; font-weight: 600; }
+.us-pk-head b {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
 
 .us-pk-bar {
   display: flex;
