@@ -171,6 +171,11 @@ func (s *service) Start(ctx context.Context) error {
 		cancel()
 		return err
 	}
+	if err := s.mgr.writeConfig(s.id, mf.Config, values); err != nil {
+		s.fail(err)
+		cancel()
+		return err
+	}
 
 	exe := filepath.Join(dir, filepath.FromSlash(mf.Entry))
 	if abs, aerr := filepath.Abs(exe); aerr == nil {

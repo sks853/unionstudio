@@ -552,6 +552,9 @@ func (m *Manager) Call(ctx context.Context, id, op string, body map[string]json.
 	if err != nil {
 		return nil, err
 	}
+	if err := m.writeConfig(e.id, mf.Config, values); err != nil {
+		return nil, err
+	}
 	r := &Runner{
 		Dir:        e.dir,
 		Entry:      mf.Entry,

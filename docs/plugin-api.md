@@ -26,7 +26,7 @@
 | `US_DATA_DIR` | 本实例数据目录 `<instance>/data/<id>` |
 | `US_LOG_DIR` | 本实例日志目录 `<instance>/log/<id>` |
 | `US_SHARED_DIR` | 插件共享数据目录 `<shared>/<id>`，跨实例可见 |
-| `US_CONFIG_FILE` | 共享配置文件绝对路径 `<shared>/config/<id>.json`，扁平 `{"key":"value"}` |
+| `US_CONFIG_FILE` | 本实例配置文件绝对路径 `<instance>/config/<id>.json`，扁平 `{"key":"value"}`，平台在每次调用/启动前按合并值写入 |
 | `US_PLUGINS_DIR` | 全局插件池只读目录 `<shared>/plugins` |
 | `US_PORT_<NAME>` | 端口值，`<NAME>` 为清单端口名大写、`-` 转 `_`；插件只能读，不能自选端口 |
 

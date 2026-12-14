@@ -4,7 +4,9 @@ package plugin
 //
 // 规则（docs/plugin-api.md 与 docs/plugins.md 有同一份说明）：
 //   - 插件包：<shared>/plugins/<id>/，所有实例共享，只读；
-//   - 插件配置：<shared>/config/<id>.json，所有实例共享，可写；
+//   - 插件配置：<实例根>/config/<id>.json，按实例落盘（合并后的最终值），
+//     由平台在调用/启动前写入；要跨实例生效的参数声明 scope=shared，
+//     它的值仍在实例配置里按实例保存，只是各实例读到的是同一份答案；
 //   - 共享数据：<shared>/<id>/，跨实例可见，插件自管；
 //   - 运行态：<实例根>/{tmp,data,log}/<id>/，各实例独立。
 //
@@ -12,6 +14,7 @@ package plugin
 // 否则两个实例（甚至两台机器上的实例）就会互相踩。
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,8 +27,9 @@ const (
 	EnvDataDir   = "US_DATA_DIR"
 	EnvLogDir    = "US_LOG_DIR"
 	EnvSharedDir = "US_SHARED_DIR"
-	// EnvConfigFile 是共享配置文件的绝对路径（JSON 对象，键值对）。
-	// 插件可以直接读写它，也可以通过宿主 config.get / config.set 走平台。
+	// EnvConfigFile 是实例配置文件的绝对路径（JSON 对象，键值对）。
+	// 平台在调用/启动前按合并后的最终值写一遍；插件也可以只读，
+	// 或通过宿主 config.get / config.set 走平台读写。
 	EnvConfigFile = "US_CONFIG_FILE"
 	// EnvPluginsDir 是全局插件池，只读。
 	EnvPluginsDir = "US_PLUGINS_DIR"
@@ -66,7 +70,7 @@ func (m *Manager) dirsFor(id string) dirs {
 		Data:       filepath.Join(instance, "data", id),
 		Log:        filepath.Join(instance, "log", id),
 		Shared:     filepath.Join(shared, id),
-		ConfigFile: filepath.Join(shared, "config", id+".json"),
+		ConfigFile: filepath.Join(instance, "config", id+".json"),
 		Plugins:    filepath.Join(shared, "plugins"),
 	}
 }
@@ -103,6 +107,27 @@ func (m *Manager) pathEnv(id string) ([]string, error) {
 		env = append(env, EnvLang+"="+l)
 	}
 	return env, d.create()
+}
+
+// writeConfig 把合并后的最终参数写到实例配置文件：US_CONFIG_FILE 指向的
+// 必须是真的能读到的文件，不能只给一条路径。只写清单声明过的键，别的键不落盘。
+func (m *Manager) writeConfig(id string, fields []Field, values map[string]string) error {
+	d := m.dirsFor(id)
+	if err := os.MkdirAll(filepath.Dir(d.ConfigFile), 0o700); err != nil {
+		return fmt.Errorf("创建配置目录 %s 失败: %w", filepath.Dir(d.ConfigFile), err)
+	}
+	all := make(map[string]string, len(fields))
+	for _, f := range fields {
+		all[f.Key] = values[f.Key]
+	}
+	b, err := json.MarshalIndent(all, "", "  ")
+	if err != nil {
+		return fmt.Errorf("序列化配置失败: %w", err)
+	}
+	if err := os.WriteFile(d.ConfigFile, append(b, '\n'), 0o600); err != nil {
+		return fmt.Errorf("写配置 %s 失败: %w", d.ConfigFile, err)
+	}
+	return nil
 }
 
 // Paths 返回某个插件的落点，供界面展示与排查使用。只算路径，不创建。
