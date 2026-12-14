@@ -12,6 +12,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -114,8 +115,13 @@ type Call struct {
 	Fields       []Field
 	Values       map[string]string
 	Capabilities []string
-	State        *State
-	Now          func() time.Time
+	// Calls 是清单里声明的「可以调哪些插件」，`*` 表示不限。
+	Calls []string
+	// Ctx 是发起这次调用的上下文。插件间调用靠它把「调用链」传下去，
+	// 从而挡住 A→B→A 这样的环；为空时按 Background 处理。
+	Ctx   context.Context
+	State *State
+	Now   func() time.Time
 	// Mask 给凭据打码，由插件包提供，避免两处各写一份规则。
 	Mask func(string) string
 	Logf func(level, msg string)
@@ -147,6 +153,47 @@ func (c Call) HasCapability(name string) bool {
 		}
 	}
 	return false
+}
+
+// MayCall 判断调用方清单里有没有放行目标插件。`*` 表示不限。
+func (c Call) MayCall(id string) bool {
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, v := range c.Calls {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if v == "*" || v == id {
+			return true
+		}
+	}
+	return false
+}
+
+// 调用链深度：插件间调用靠它在同一条 goroutine 上传下去，
+// 挡住「A 调 B、B 又调 A」这种环。上限之外直接拒绝，不去猜作者意图。
+const (
+	maxCallDepth = 3
+	depthKey     = ctxKey("us.call.depth")
+)
+
+type ctxKey string
+
+// WithDepth 把调用链深度写进上下文。空上下文按 Background 处理，
+// 免得调用方为了传个深度先自己造一个。
+func WithDepth(ctx context.Context, n int) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, depthKey, n)
+}
+
+// Depth 读当前调用链深度，没有就是 0（用户或页面直接发起）。
+func Depth(ctx context.Context) int {
+	if ctx == nil {
+		return 0
+	}
+	if n, ok := ctx.Value(depthKey).(int); ok {
+		return n
+	}
+	return 0
 }
 
 // Reply 是分发的结论。帧的组装（v/id 回填）由插件包负责，这里只管语义。
@@ -246,6 +293,10 @@ func describe(name string) Method {
 		m.Title, m.Summary, m.Params = "启停插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id, enabled"
 	case "plugin.remove":
 		m.Title, m.Summary, m.Params = "移除插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id"
+	case "plugin.list":
+		m.Title, m.Summary, m.Params = "列插件", "列出当前启用中的插件与各自声明的操作，用来发现能调谁。", "无"
+	case "plugin.call":
+		m.Title, m.Summary, m.Params = "调插件", "调另一个插件的一次操作并等结果：要走对方清单里声明过的 op；只能调自己清单 calls 里放行的插件；调用链最多 3 层。", "id, op, args"
 	case "i18n.get":
 		m.Title, m.Summary, m.Params = "读语言", "返回控制台当前语言与该实例可选语言；插件按它决定是否换文案，换不换由插件自己定。", "无"
 	default:
@@ -299,10 +350,27 @@ type PluginAdmin interface {
 	Remove(id string) error
 }
 
+// Peer 是一个可供调用的插件在宿主侧的视图。只列启用中的插件。
+type Peer struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name,omitempty"`
+	Version string   `json:"version,omitempty"`
+	Kind    string   `json:"kind,omitempty"`
+	Ops     []string `json:"ops,omitempty"`
+}
+
+// Peers 是插件间通信在宿主侧的两个动作：看看有谁、调一下谁。
+// 权限由清单里的 calls 决定，实现方只管执行。
+type Peers interface {
+	List() []Peer
+	Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error)
+}
+
 // Core 是内置方法需要的依赖，缺哪一项就关掉哪一组方法——不假装成功。
 type Core struct {
 	Download Downloader
 	Plugins  PluginAdmin
+	Peers    Peers
 }
 
 // RegisterCore 注册平台内置的宿主方法。
@@ -321,6 +389,10 @@ func (d *Dispatcher) RegisterCore(c Core) {
 	if c.Plugins != nil {
 		d.Register("plugin.set_enabled", pluginSetEnabled(c.Plugins))
 		d.Register("plugin.remove", pluginRemove(c.Plugins))
+	}
+	if c.Peers != nil {
+		d.Register("plugin.list", pluginList(c.Peers))
+		d.Register("plugin.call", pluginCall(c.Peers))
 	}
 }
 
@@ -547,6 +619,63 @@ func pluginRemove(pa PluginAdmin) Handler {
 			return mapErr(err)
 		}
 		return ok(struct{}{})
+	}
+}
+
+// pluginList 列出启用中的插件。只给 id/名称/版本/种类/操作，不给别家配置。
+func pluginList(p Peers) Handler {
+	return func(c Call) Reply {
+		all := p.List()
+		out := make([]Peer, 0, len(all))
+		for _, it := range all {
+			if strings.EqualFold(it.ID, c.PluginID) {
+				continue // 自己不用出现在「能调谁」里
+			}
+			out = append(out, it)
+		}
+		return ok(map[string]any{"items": out})
+	}
+}
+
+// pluginCall 调另一个插件的一次操作。
+//
+// 三道闸：清单 calls 放行、调用链不超深、目标把这次 op 声明成自己的能力
+// （第三道由插件管理器在真正调用时拒绝）。目标没起来就直说是没起来，
+// 不糊成「调用失败」。
+func pluginCall(p Peers) Handler {
+	return func(c Call) Reply {
+		var req struct {
+			ID   string                     `json:"id"`
+			Op   string                     `json:"op"`
+			Args map[string]json.RawMessage `json:"args"`
+		}
+		if err := decode(c.Params, &req); err != nil {
+			return fail(CodeBadParams, err.Error())
+		}
+		id := strings.ToLower(strings.TrimSpace(req.ID))
+		op := strings.TrimSpace(req.Op)
+		if id == "" || op == "" {
+			return fail(CodeBadParams, "id 与 op 必填")
+		}
+		if id == strings.ToLower(c.PluginID) {
+			return fail(CodeBadParams, "不能调自己")
+		}
+		if !c.MayCall(id) {
+			return fail(CodeForbidden, "清单没有放行这个插件："+id+"；要调它就在清单的 calls 里写上")
+		}
+		ctx := c.Ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		depth := Depth(ctx)
+		if depth >= maxCallDepth {
+			return fail(CodeForbidden, "插件间调用最多 "+fmt.Sprint(maxCallDepth)+" 层，这一层已经到底了")
+		}
+		res, err := p.Call(WithDepth(ctx, depth+1), id, op, req.Args)
+		if err != nil {
+			return fail(CodeInternal, err.Error())
+		}
+		return ok(res)
 	}
 }
 

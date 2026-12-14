@@ -438,7 +438,7 @@ func (s *service) handleLine(line []byte, stdin io.Writer, lastBad *string) {
 		if e == nil {
 			return
 		}
-		host := s.mgr.hostFor(e)
+		host := s.mgr.hostFor(context.Background(), e)
 		raw, err := json.Marshal(replyFor(host, hf))
 		if err != nil {
 			return

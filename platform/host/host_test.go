@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -259,4 +260,91 @@ func TestCatalogDescribesMethods(t *testing.T) {
 	if _, ok := byName["nope.method"]; ok {
 		t.Fatal("没注册的方法不该出现在能力表里")
 	}
+}
+
+// 插件间调用：清单没放行就拒绝，放行了就真的调过去，调用链超深就停手。
+func TestPluginCallNeedsDeclarationAndPassesThrough(t *testing.T) {
+	p := &fakePeers{}
+	d := New()
+	d.RegisterCore(Core{Peers: p})
+
+	// 没声明 calls：一律 FORBIDDEN，且不能调到目标。
+	r := d.Handle(Call{PluginID: "a", Method: "plugin.call", Params: json.RawMessage(`{"id":"b","op":"echo"}`)})
+	if r.OK || r.Code != CodeForbidden {
+		t.Fatalf("未放行应被拒，得到 %+v", r)
+	}
+	if p.called != "" {
+		t.Fatalf("被拒之后不该真的去调: %q", p.called)
+	}
+
+	// 声明了 b：调过去，并把对方的结论原样带回。
+	r = d.Handle(Call{
+		PluginID: "a", Method: "plugin.call",
+		Calls:  []string{"b"},
+		Params: json.RawMessage(`{"id":"b","op":"echo","args":{"x":"1"}}`),
+	})
+	if !r.OK {
+		t.Fatalf("应成功，得到 %+v", r)
+	}
+	if p.called != "b/echo" {
+		t.Fatalf("没调到目标: %q", p.called)
+	}
+
+	// 调自己不行：环的起点就在这里。
+	r = d.Handle(Call{PluginID: "a", Method: "plugin.call", Calls: []string{"*"}, Params: json.RawMessage(`{"id":"a","op":"echo"}`)})
+	if r.OK || r.Code != CodeBadParams {
+		t.Fatalf("调自己应被拒，得到 %+v", r)
+	}
+}
+
+// 调用链最多 3 层：第 4 层直接拒绝，而不是等它自己绕回来。
+func TestPluginCallDepthLimited(t *testing.T) {
+	p := &fakePeers{}
+	d := New()
+	d.RegisterCore(Core{Peers: p})
+	ctx := WithDepth(nil, 0)
+	for i := 0; i < maxCallDepth; i++ {
+		r := d.Handle(Call{
+			PluginID: "a", Method: "plugin.call", Calls: []string{"*"},
+			Params: json.RawMessage(`{"id":"b","op":"echo"}`), Ctx: ctx,
+		})
+		if !r.OK {
+			t.Fatalf("第 %d 层应放行，得到 %+v", i+1, r)
+		}
+		ctx = WithDepth(nil, i+1)
+	}
+	r := d.Handle(Call{
+		PluginID: "a", Method: "plugin.call", Calls: []string{"*"},
+		Params: json.RawMessage(`{"id":"b","op":"echo"}`), Ctx: ctx,
+	})
+	if r.OK || r.Code != CodeForbidden {
+		t.Fatalf("超过 %d 层应被拒，得到 %+v", maxCallDepth, r)
+	}
+}
+
+// plugin.list 不列自己：插件发现自己没有意义，还容易写成自调。
+func TestPluginListSkipsSelf(t *testing.T) {
+	p := &fakePeers{items: []Peer{{ID: "a"}, {ID: "b", Name: "乙"}}}
+	d := New()
+	d.RegisterCore(Core{Peers: p})
+	r := d.Handle(Call{PluginID: "a", Method: "plugin.list", Params: json.RawMessage(`{}`)})
+	if !r.OK {
+		t.Fatalf("应成功，得到 %+v", r)
+	}
+	items, _ := r.Result.(map[string]any)["items"].([]Peer)
+	if len(items) != 1 || items[0].ID != "b" {
+		t.Fatalf("只该剩下 b，得到 %+v", items)
+	}
+}
+
+type fakePeers struct {
+	items  []Peer
+	called string
+}
+
+func (f *fakePeers) List() []Peer { return f.items }
+
+func (f *fakePeers) Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error) {
+	f.called = id + "/" + op
+	return map[string]any{"ok": true}, nil
 }

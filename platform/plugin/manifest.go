@@ -150,11 +150,15 @@ type Manifest struct {
 	TimeoutSec  int       `json:"timeout_sec"`
 	// Protocol 是清单声明的业务协议版本，缺省 1。它只用于提前判断兼容性：
 	// 真正的版本以插件握手行为准（插件可能被换过）。
-	Protocol     int          `json:"protocol"`
-	Capabilities []string     `json:"capabilities"`
-	Config       []Field      `json:"config"`
-	Service      *ServiceSpec `json:"service,omitempty"`
-	License      LicenseSpec  `json:"license,omitempty"`
+	Protocol     int      `json:"protocol"`
+	Capabilities []string `json:"capabilities"`
+	// Calls 声明这个插件可以调哪些插件（宿主方法 plugin.call）。
+	// 空数组表示不调别家；`*` 表示不限。调用是显式放行的，
+	// 没写在这里的插件调不动——装进来的插件不该自动获得全网通行证。
+	Calls   []string     `json:"calls,omitempty"`
+	Config  []Field      `json:"config"`
+	Service *ServiceSpec `json:"service,omitempty"`
+	License LicenseSpec  `json:"license,omitempty"`
 }
 
 // Timeout 返回单次调用超时。normalize 已经夹过区间，这里再兜一次底，

@@ -145,6 +145,7 @@ type entry struct {
 	name         string
 	version      string
 	capable      []string
+	calls        []string
 	checkedAt    time.Time
 	offlineUntil time.Time
 	offlineMsg   string
@@ -340,6 +341,39 @@ func (m *Manager) SyncConfig(ctx context.Context) {
 	}
 }
 
+// PeerList 返回「能调谁」：只列启用且加载成功的插件，附带各自声明的操作。
+// 插件间通信用它，所以刻意不带配置、目录、授权这些别家不需要的东西。
+func (m *Manager) PeerList() []host.Peer {
+	m.mu.RLock()
+	items := make([]*entry, 0, len(m.items))
+	for _, e := range m.items {
+		items = append(items, e)
+	}
+	m.mu.RUnlock()
+
+	out := make([]host.Peer, 0, len(items))
+	for _, e := range items {
+		e.mu.Lock()
+		p := host.Peer{
+			ID:      e.id,
+			Name:    e.name,
+			Version: e.version,
+			Ops:     append([]string(nil), e.capable...),
+		}
+		if e.manifest != nil {
+			p.Kind = e.manifest.Kind
+		}
+		ok := e.enabled && e.loaded && e.loadErr == ""
+		e.mu.Unlock()
+		if !ok {
+			continue
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 // List 返回全部插件，按 id 排序。
 func (m *Manager) List() []Info {
 	m.mu.RLock()
@@ -490,7 +524,7 @@ func (m *Manager) Call(ctx context.Context, id, op string, body map[string]json.
 		Env:        append(ConfigEnv(mf.Config, values), pathEnv...),
 		InstanceID: m.instanceID(),
 	}
-	resp, stderr, err := r.Call(ctx, req, m.hostFor(e))
+	resp, stderr, err := r.Call(ctx, req, m.hostFor(ctx, e))
 	e.noteHandshake(r)
 	if err != nil {
 		if s := firstLine(stderr); s != "" {
@@ -991,6 +1025,7 @@ func (m *Manager) loadEntry(id string, cfgs map[string]config.PluginConfig) (*en
 		e.name = mf.Name
 		e.version = mf.Version
 		e.capable = mf.Capabilities
+		e.calls = mf.Calls
 		switch {
 		case mf.Entry == "" && mf.Kind == KindOneshot:
 			// 纯页面插件：只有清单与页面，没有进程可探，装入即算加载。
@@ -1050,7 +1085,7 @@ func (m *Manager) describe(ctx context.Context, e *entry, limit time.Duration) {
 	}
 	r := &Runner{Dir: dir, Entry: mf.Entry, Args: mf.Args, Timeout: timeout, Mode: mf.Kind,
 		Env: append(ConfigEnv(mf.Config, values), pathEnv...), InstanceID: m.instanceID()}
-	resp, stderr, err := r.Call(ctx, Request{Op: "describe"}, m.hostFor(e))
+	resp, stderr, err := r.Call(ctx, Request{Op: "describe"}, m.hostFor(ctx, e))
 	e.noteHandshake(r)
 	m.applyDescribe(e, resp, stderr, err, m.now())
 }
@@ -1154,7 +1189,7 @@ func (m *Manager) reloadOne(ctx context.Context, id string) {
 
 // hostFor 为一次调用准备宿主回调。分发器是共享的，每次调用只换上下文，
 // 这样产品注册的宿主方法对所有插件一视同仁。
-func (m *Manager) hostFor(e *entry) hostFunc {
+func (m *Manager) hostFor(ctx context.Context, e *entry) hostFunc {
 	e.mu.Lock()
 	var fields []host.Field
 	if e.manifest != nil {
@@ -1166,6 +1201,7 @@ func (m *Manager) hostFor(e *entry) hostFunc {
 	state := e.state
 	id := e.id
 	caps := append([]string(nil), e.capable...)
+	calls := append([]string(nil), e.calls...)
 	e.mu.Unlock()
 
 	m.mu.RLock()
@@ -1177,6 +1213,8 @@ func (m *Manager) hostFor(e *entry) hostFunc {
 		Fields:       fields,
 		Values:       values,
 		Capabilities: caps,
+		Calls:        calls,
+		Ctx:          ctx,
 		State:        state,
 		Now:          m.now,
 		Mask:         MaskSecret,

@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -216,7 +217,9 @@ func New(opts Options) (*App, error) {
 
 	hosts := host.New()
 	admin := &pluginAdmin{}
-	hosts.RegisterCore(host.Core{Download: &downloadAdapter{q: queue}, Plugins: admin})
+	// 插件间通信同样先拿适配器、装配完管理器再回填（管理器构造需要宿主分发器）。
+	peers := &peersAdapter{}
+	hosts.RegisterCore(host.Core{Download: &downloadAdapter{q: queue}, Plugins: admin, Peers: peers})
 	if opts.HostMethods != nil {
 		opts.HostMethods(hosts)
 	}
@@ -243,6 +246,7 @@ func New(opts Options) (*App, error) {
 		},
 	)
 	admin.m = pm
+	peers.m = pm
 
 	renderer, err := web.New(opts.Pages)
 	if err != nil {
@@ -696,6 +700,35 @@ func (p *pluginAdmin) Remove(id string) error {
 		return err
 	}
 	return p.m.Uninstall(id)
+}
+
+// peersAdapter 把插件管理器接到插件间通信的宿主接口上。
+// 权限（清单 calls）与调用链深度在宿主层判，这里只负责真的去调。
+type peersAdapter struct {
+	m *plugin.Manager
+}
+
+func (p *peersAdapter) List() []host.Peer {
+	if p == nil || p.m == nil {
+		return nil
+	}
+	return p.m.PeerList()
+}
+
+func (p *peersAdapter) Call(ctx context.Context, id, op string, args map[string]json.RawMessage) (any, error) {
+	if p == nil || p.m == nil {
+		return nil, errors.New("本进程没有装配插件管理器")
+	}
+	resp, err := p.m.Call(ctx, id, op, args)
+	if err != nil {
+		return nil, err
+	}
+	// 原样带回对方的结论：ok/data/error 是它自己的答复，不在这里改写。
+	return map[string]any{
+		"ok":    resp.OK,
+		"data":  resp.Data,
+		"error": resp.Error,
+	}, nil
 }
 
 // post 投递一条通知。管理器缺失（文件坏了或没装配）时静默丢弃：
