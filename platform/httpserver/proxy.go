@@ -12,7 +12,12 @@ import (
 	"sync"
 
 	"unionstudio/platform/plugin"
+	"unionstudio/platform/web"
 )
+
+// HeaderLang 是反代写给插件请求的语言头，值形如 zh / en。
+// 它与启动时的 US_LANG 同源，但每个请求都是最新的：插件页面按它选文案。
+const HeaderLang = "X-UnionStudio-Lang"
 
 // proxyCache 缓存每个（插件, 端口, 前缀）的处理器：反代对象自带连接池，
 // 每次请求重建既慢又会漏掉 keep-alive。
@@ -119,6 +124,16 @@ func (s *Server) handlePluginProxy(w http.ResponseWriter, r *http.Request) {
 			"插件 "+id+" 没有在运行或没有 http 端口：先在插件页启动它")
 		return
 	}
+	// 反代是插件页面与接口的实际入口：每次请求都带上控制台当前语言，
+	// 常驻插件不用重启也能按语言响应。环境变量只是启动时的那一份快照。
+	lang := strings.TrimSpace(s.info.Lang)
+	if lang == "" && s.st != nil {
+		lang = strings.TrimSpace(s.st.Snapshot().Lang)
+	}
+	if lang == "" {
+		lang = web.ResolveLang("", "", r.Header.Get("Accept-Language"), s.renderer.Langs())
+	}
+	r.Header.Set(HeaderLang, lang)
 	s.proxies.get(port, "/plugin/"+id).ServeHTTP(w, r)
 }
 

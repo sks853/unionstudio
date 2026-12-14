@@ -246,6 +246,8 @@ func describe(name string) Method {
 		m.Title, m.Summary, m.Params = "启停插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id, enabled"
 	case "plugin.remove":
 		m.Title, m.Summary, m.Params = "移除插件", "需要自己声明 plugin.admin 能力；受保护项会被拒绝。", "id"
+	case "i18n.get":
+		m.Title, m.Summary, m.Params = "读语言", "返回控制台当前语言与该实例可选语言；插件按它决定是否换文案，换不换由插件自己定。", "无"
 	default:
 		m.Summary = "产品自定义的宿主方法，参数与语义见该产品的文档。"
 	}

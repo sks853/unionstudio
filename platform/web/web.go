@@ -34,6 +34,10 @@ const (
 	PageGateway = "gateway"
 )
 
+// DefaultLang 是没选过、也协商不出结果时用的语言。平台是中文产品，
+// 别的语言都得有人明确选过才算数。
+const DefaultLang = "zh"
+
 // Page 是一个可注册的页面。
 //
 // Template 是片段文件名（不含目录），片段只写 <main> 里的内容，不写 html/head/body。
@@ -508,9 +512,11 @@ func pageIcon(id string) string {
 	}
 }
 
-// ResolveLang 按「?lang 覆盖 → Accept-Language → 中文」的顺序定语言。
+// ResolveLang 按「?lang 覆盖 → 实例已选语言 → Accept-Language → 中文」定语言。
 // 只认字典里真有的语言：白名单比猜用户想要什么更省事，也不会出现半截翻译。
-func ResolveLang(query, accept string, langs []string) string {
+// 实例语言排在浏览器偏好之前，是因为它已经落盘，必须对插件、页面、接口
+// 给出一致的答案；否则同一个实例换个浏览器就是另一种语言。
+func ResolveLang(query, stored, accept string, langs []string) string {
 	has := func(l string) string {
 		for _, v := range langs {
 			if strings.EqualFold(v, l) {
@@ -520,6 +526,9 @@ func ResolveLang(query, accept string, langs []string) string {
 		return ""
 	}
 	if l := has(strings.TrimSpace(query)); l != "" {
+		return l
+	}
+	if l := has(strings.TrimSpace(stored)); l != "" {
 		return l
 	}
 	for _, part := range strings.Split(accept, ",") {
@@ -537,11 +546,11 @@ func ResolveLang(query, accept string, langs []string) string {
 			}
 		}
 	}
-	if l := has("zh"); l != "" {
+	if l := has(DefaultLang); l != "" {
 		return l
 	}
 	if len(langs) > 0 {
 		return langs[0]
 	}
-	return "zh"
+	return DefaultLang
 }

@@ -414,7 +414,15 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	lang := strings.TrimSpace(s.info.Lang)
 	single := lang != ""
 	if !single {
-		lang = web.ResolveLang(r.URL.Query().Get("lang"), r.Header.Get("Accept-Language"), s.renderer.Langs())
+		query := r.URL.Query().Get("lang")
+		lang = web.ResolveLang(query, s.st.Snapshot().Lang, r.Header.Get("Accept-Language"), s.renderer.Langs())
+		// 用户显式切过一次语言，就把它记成这台实例的语言：插件进程靠它
+		// 才知道该用哪种语言，浏览器关掉之后也得留下来。
+		if strings.TrimSpace(query) != "" && s.st.Snapshot().Lang != lang {
+			if err := s.st.SetLang(lang); err != nil {
+				s.logger.Printf("[语言] 保存失败: %v", err)
+			}
+		}
 	}
 	title := s.renderer.T(lang, "nav."+id)
 	if title == "nav."+id {

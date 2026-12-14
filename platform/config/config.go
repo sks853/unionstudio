@@ -106,6 +106,10 @@ type Config struct {
 	// AdminListen 是控制台的地址。平台只有这一个监听：页面、/api、插件反代
 	// 与产品路由都挂在它上面，不存在第二个对外入口。
 	AdminListen string `json:"admin_listen"`
+	// Lang 是这台实例的界面语言（zh / en / …）。它是插件能读到的唯一语言来源：
+	// 浏览器偏好每个用户不同，插件进程无从得知，只能由平台定下来。
+	// 留空表示还没选过，按请求协商，选过之后写回这里。
+	Lang string `json:"lang,omitempty"`
 	// Product 是产品身份（名称与首页），由组合工程写入；留空按内核默认。
 	Product  ProductConfig  `json:"product,omitempty"`
 	Log      LogConfig      `json:"log"`
@@ -475,6 +479,30 @@ func (s *Store) DeletePlugin(id string) error {
 	}
 	s.cfg.Plugins = out
 	return s.saveOrRestore(prev)
+}
+
+// SetLang 记下这台实例的界面语言并落盘。只做长度与字符校验：
+// 平台不掌握"有哪些语言"，那是渲染器的事，越权判断只会挡住产品自定义语言。
+func (s *Store) SetLang(lang string) error {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if lang != "" && (len(lang) > 16 || strings.ContainsAny(lang, " \t\n/\\")) {
+		return fmt.Errorf("语言标识不合法: %s", lang)
+	}
+	s.mu.Lock()
+	if s.cfg.Lang == lang {
+		s.mu.Unlock()
+		return nil
+	}
+	prev := clone(s.cfg)
+	s.cfg.Lang = lang
+	err := s.saveOrRestore(prev)
+	next := s.cfg
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	s.fire(next)
+	return nil
 }
 
 // Replace 用一份新配置整体替换当前配置，校验通过后落盘。

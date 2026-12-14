@@ -32,6 +32,9 @@ const (
 	// EnvProduct 是产品身份（配置里的 product.name）。插件页面上的标题
 	// 用它，而不是把自己的名字写死。
 	EnvProduct = "US_PRODUCT_NAME"
+	// EnvLang 是控制台当前语言（zh / en / …）。插件启动时拿到的是一份快照：
+	// 用户之后切换语言，要靠宿主方法 i18n.get 再问，或者重启才换。
+	EnvLang = "US_LANG"
 )
 
 // dirs 是一个插件拿到的落点，全部为绝对路径。
@@ -82,8 +85,11 @@ func (d dirs) create() error {
 func (m *Manager) pathEnv(id string) ([]string, error) {
 	d := m.dirsFor(id)
 	m.mu.RLock()
-	product := m.product
+	product, lang := m.product, m.lang
 	m.mu.RUnlock()
+	if lang == nil {
+		lang = func() string { return "" }
+	}
 	env := []string{
 		EnvTmpDir + "=" + d.Tmp,
 		EnvDataDir + "=" + d.Data,
@@ -92,6 +98,9 @@ func (m *Manager) pathEnv(id string) ([]string, error) {
 		EnvConfigFile + "=" + d.ConfigFile,
 		EnvPluginsDir + "=" + d.Plugins,
 		EnvProduct + "=" + product,
+	}
+	if l := strings.TrimSpace(lang()); l != "" {
+		env = append(env, EnvLang+"="+l)
 	}
 	return env, d.create()
 }

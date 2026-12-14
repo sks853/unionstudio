@@ -252,6 +252,25 @@ func New(opts Options) (*App, error) {
 	// 晚一步就只能靠前端补字，那正是我们要避免的。
 	renderer.MergeDict(opts.Dict)
 
+	// 语言管理器：浏览器偏好因人而异，插件进程看不到；实例语言落盘在配置里，
+	// 这里把它作为唯一答案交出去——插件启动时进 US_LANG，运行中靠 i18n.get 问。
+	// 单语产品钉死自己的语言，插件也就只可能拿到那一种。
+	langNow := func() string {
+		if l := strings.TrimSpace(opts.Lang); l != "" {
+			return l
+		}
+		if l := strings.TrimSpace(st.Snapshot().Lang); l != "" {
+			return l
+		}
+		return web.DefaultLang
+	}
+	pm.SetLangProvider(langNow)
+	hosts.Register("i18n.get", func(host.Call) host.Reply {
+		return host.Reply{OK: true, Result: map[string]any{
+			"lang": langNow(), "languages": renderer.Langs(),
+		}}
+	})
+
 	// 插件授权表与登录会话都是实例级的基础能力：前者读 licenses.json，
 	// 后者需要一把落在实例目录的签名密钥。任一项装不起来只是能力缺失，
 	// 不该阻止平台启动——面板仍要能用。

@@ -34,3 +34,42 @@ func TestPathsLocateDirs(t *testing.T) {
 		t.Fatalf("插件池目录不对: %q", d.Plugins)
 	}
 }
+
+// TestPathEnvCarriesLang 语言必须随启动进环境：插件进程没有别的渠道知道
+// 控制台在用哪种语言。没设过语言时不该塞一个空值进去。
+func TestPathEnvCarriesLang(t *testing.T) {
+	dir := t.TempDir()
+	m := New(filepath.Join(dir, "plugins"), nil, nil)
+	m.SetPaths(filepath.Join(dir, "instance"), filepath.Join(dir, "shared"))
+	m.SetProduct("测试产品")
+
+	env, err := m.pathEnv("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range env {
+		if len(kv) > len(EnvLang) && kv[:len(EnvLang)+1] == EnvLang+"=" {
+			t.Fatalf("没设语言却注入了 %q", kv)
+		}
+	}
+
+	m.SetLangProvider(func() string { return "en" })
+	env, err = m.pathEnv("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(kv string) bool {
+		for _, v := range env {
+			if v == kv {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(EnvLang + "=en") {
+		t.Fatalf("环境里没有 %s=en: %v", EnvLang, env)
+	}
+	if !has(EnvProduct + "=测试产品") {
+		t.Fatalf("环境里没有产品名: %v", env)
+	}
+}

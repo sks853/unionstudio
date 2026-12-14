@@ -64,17 +64,20 @@ func TestProductPageOverridesBuiltin(t *testing.T) {
 
 func TestResolveLang(t *testing.T) {
 	langs := []string{"en", "zh"}
-	cases := []struct{ query, accept, want string }{
-		{"en", "", "en"},
-		{"", "en-US,en;q=0.9", "en"},
-		{"", "zh-CN", "zh"},
-		{"", "", "zh"},   // 默认中文
-		{"fr", "", "zh"}, // 不支持的语言回落到默认
-		{"", "fr-FR", "zh"},
+	cases := []struct{ query, stored, accept, want string }{
+		{"en", "", "", "en"},
+		{"", "", "en-US,en;q=0.9", "en"},
+		{"", "", "zh-CN", "zh"},
+		{"", "", "", "zh"},           // 默认中文
+		{"fr", "", "", "zh"},         // 不支持的语言回落到默认
+		{"", "", "fr-FR", "zh"},      // 浏览器偏好不支持时回默认
+		{"", "en", "zh-CN", "en"},    // 实例已选语言压过浏览器偏好
+		{"zh", "en", "en-US", "zh"},  // 查询参数最优先
+		{"", "fr", "en-US", "en"},    // 落盘的语言若已不存在，按浏览器走
 	}
 	for _, c := range cases {
-		if got := ResolveLang(c.query, c.accept, langs); got != c.want {
-			t.Fatalf("ResolveLang(%q,%q)=%q，期望 %q", c.query, c.accept, got, c.want)
+		if got := ResolveLang(c.query, c.stored, c.accept, langs); got != c.want {
+			t.Fatalf("ResolveLang(%q,%q,%q)=%q，期望 %q", c.query, c.stored, c.accept, got, c.want)
 		}
 	}
 }

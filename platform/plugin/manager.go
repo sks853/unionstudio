@@ -185,6 +185,10 @@ type Manager struct {
 	// 用它，避免把自己的名字写死在源码里和内核显示的两个名字。
 	product string
 
+	// lang 回读控制台当前语言。取函数而不是字符串，是因为语言随时可能被改，
+	// 而插件下次启动时才读一次——每次启动都要拿到最新值。
+	lang func() string
+
 	// guard 是签名固化清单；compiled 是产品编译进二进制、不受清单影响的 id。
 	// 两者取并集才是「受保护」的完整集合——清单可以被删，二进制的声明不能。
 	guard    *auth.Set
@@ -270,6 +274,13 @@ func (m *Manager) Root() string { return m.root }
 func (m *Manager) SetProduct(name string) {
 	m.mu.Lock()
 	m.product = strings.TrimSpace(name)
+	m.mu.Unlock()
+}
+
+// SetLangProvider 交给管理器一个读当前语言的函数，插件启动时写进 US_LANG。
+func (m *Manager) SetLangProvider(fn func() string) {
+	m.mu.Lock()
+	m.lang = fn
 	m.mu.Unlock()
 }
 
