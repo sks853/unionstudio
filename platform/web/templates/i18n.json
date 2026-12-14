@@ -57,6 +57,9 @@
     "picker.selected": "已选择",
     "picker.hint.current": "未选择时取当前目录",
     "picker.hint.none": "未选择",
+    "explorer.ok.pick": "确定将选择",
+    "explorer.ok.cur": "未选择 · 确定取当前目录",
+    "explorer.items": "项",
     "picker.uploading": "上传中",
     "picker.all": "全部",
 
@@ -243,6 +246,9 @@
     "picker.selected": "Selected",
     "picker.hint.current": "Current folder is used when nothing is picked",
     "picker.hint.none": "Nothing picked",
+    "explorer.ok.pick": "OK picks",
+    "explorer.ok.cur": "Nothing picked · uses the current folder",
+    "explorer.items": "items",
     "picker.uploading": "Uploading",
     "picker.all": "All",
 
@@ -429,6 +435,9 @@
     "picker.selected": "Выбрано",
     "picker.hint.current": "Без выбора берётся текущая папка",
     "picker.hint.none": "Ничего не выбрано",
+    "explorer.ok.pick": "Будет выбрано",
+    "explorer.ok.cur": "Нет выбора · берётся текущая папка",
+    "explorer.items": "шт.",
     "picker.uploading": "Загрузка",
     "picker.all": "Все",
 
@@ -615,6 +624,9 @@
     "picker.selected": "Sélectionné",
     "picker.hint.current": "Le dossier courant est utilisé sans sélection",
     "picker.hint.none": "Aucune sélection",
+    "explorer.ok.pick": "Sera choisi",
+    "explorer.ok.cur": "Aucune sélection · dossier courant",
+    "explorer.items": "éléments",
     "picker.uploading": "Envoi",
     "picker.all": "Tous",
 
@@ -801,6 +813,9 @@
     "picker.selected": "Ausgewählt",
     "picker.hint.current": "Ohne Auswahl gilt der aktuelle Ordner",
     "picker.hint.none": "Nichts ausgewählt",
+    "explorer.ok.pick": "Auswahl",
+    "explorer.ok.cur": "Nichts gewählt · aktueller Ordner",
+    "explorer.items": "Einträge",
     "picker.uploading": "Wird hochgeladen",
     "picker.all": "Alle",
 
@@ -987,6 +1002,9 @@
     "picker.selected": "選択済み",
     "picker.hint.current": "未選択の場合は現在のフォルダーを使用",
     "picker.hint.none": "未選択",
+    "explorer.ok.pick": "選択されます",
+    "explorer.ok.cur": "未選択・現在のフォルダーを使用",
+    "explorer.items": "件",
     "picker.uploading": "アップロード中",
     "picker.all": "すべて",
 
@@ -1173,6 +1191,9 @@
     "picker.selected": "선택됨",
     "picker.hint.current": "선택하지 않으면 현재 폴더를 사용합니다",
     "picker.hint.none": "선택 없음",
+    "explorer.ok.pick": "선택됩니다",
+    "explorer.ok.cur": "선택 없음 · 현재 폴더 사용",
+    "explorer.items": "개",
     "picker.uploading": "업로드 중",
     "picker.all": "전체",
 

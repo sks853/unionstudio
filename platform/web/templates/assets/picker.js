@@ -194,8 +194,17 @@
       // 标题与关闭在弹层头上，树不要再画一条同名标题。
       head: false,
       start: start || '',
+      // 「主目录」按钮的去处：调用方指定了（已打开的工程、产品根）就按它的，
+      // 没指定就留给树自己回落到服务端给的 home。
+      home: st.opts.home || '',
       title: T('picker.title.browse', '浏览'),
-      accept: st.opts.accept,
+      // 选文件时不许把文件夹当结果交出去：单击只算"选中"，双击才是走进去。
+      accept: function (e) {
+        if (st.opts.mode !== 'dir' && e.dir) {
+          return { ok: false, msg: T('picker.need_file', '这是文件夹，双击进去再选文件') };
+        }
+        return { ok: true };
+      },
       // 取消与确定都放在树底栏那一行，弹层不再画第二套页脚。
       onCancel: function () { close(null); },
       onSelect: function () { /* 已选提示由树底栏自己给 */ },

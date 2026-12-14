@@ -38,6 +38,9 @@ func (s *Server) handleFS(w http.ResponseWriter, r *http.Request) {
 		Ext:      ext,
 		Limit:    limit,
 		ShowHide: q.Get("hidden") == "1",
+		// 平台的家是配置目录（run/），不是当前用户的主目录：插件包都在这一带，
+		// 选择器第一次打开、或点「主目录」时落这里才对。
+		Home: s.st.Dir(),
 	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "fs_list_failed", err.Error())

@@ -54,6 +54,9 @@ type Options struct {
 	All      bool
 	Limit    int
 	ShowHide bool // 是否显示隐藏项（Windows 的点前缀/隐藏属性不做区分，只按名字首字符判断）
+	// Home 覆盖"主目录"：产品（平台壳、设计器）各有自己认定的家，
+	// 传空表示回落到当前用户的主目录。
+	Home string
 }
 
 // List 列出一个目录。path 为空时返回根列表。
@@ -71,7 +74,7 @@ func List(path string, o Options) (Listing, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		out := Listing{Roots: roots(), Mode: mode}
-		if home, err := os.UserHomeDir(); err == nil {
+		if home := homeDir(o); home != "" {
 			out.Home = home
 		}
 		return out, nil
@@ -154,6 +157,20 @@ func sortEntries(list []Entry) {
 		}
 		return list[i].Name < list[j].Name
 	})
+}
+
+// homeDir 定"主目录"：调用方给了就用它的，否则用当前用户主目录。
+func homeDir(o Options) string {
+	if h := strings.TrimSpace(o.Home); h != "" {
+		if abs, err := filepath.Abs(h); err == nil {
+			return abs
+		}
+		return h
+	}
+	if h, err := os.UserHomeDir(); err == nil {
+		return h
+	}
+	return ""
 }
 
 // normalizeExt 把 "zip, .7z" 这种输入归一成小写无点集合。

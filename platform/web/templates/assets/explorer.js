@@ -183,6 +183,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       destroyed: false
     };
 
+    // 「主目录」的去处：调用方给了就用它的（已打开的工程、产品根），
+    // 没给就回落到服务端认定的家（平台壳是配置目录，设计器是自己的 projects）。
+    function homeTarget() {
+      return S.opts.home || S.home || '';
+    }
+
     host.classList.add('us-ex');
     host.innerHTML = '';
     host.tabIndex = 0;
@@ -395,7 +401,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
           if (S.destroyed) return;
           // 第一次没有起点时落主目录（和编辑器一致）；之后再走到这里就是"上一级
           // 到顶了"，这时才把盘符铺出来。
-          if (!S.homed && S.home) { S.homed = true; return loadPick(S.home); }
+          if (!S.homed && homeTarget()) { S.homed = true; return loadPick(homeTarget()); }
           S.cur = '';
           S.parent = '';
           pathIn.value = '';
@@ -669,15 +675,20 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     // ---------- 选择 ----------
 
+    // 底栏只讲一件事：点「确定」会返回什么。路径栏表示"现在在哪"，选择表示
+    // "要哪一个"；不加这句，两个状态各说一半，用户分不清以哪个为准。
     function paintHint() {
       var cur = node(S.cur).entry;
-      if (S.sel.length) {
+      if (S.pickMode && S.sel.length) {
+        hint.textContent = T('explorer.ok.pick', '确定将选择') + ' ' +
+          (S.sel.length === 1 ? baseName(S.sel[0]) : S.sel.length + ' ' + T('explorer.items', '项'));
+      } else if (S.pickMode && S.opts.select === 'dir' && S.cur) {
+        hint.textContent = T('explorer.ok.cur', '未选择 · 确定取当前目录');
+      } else if (S.sel.length) {
         hint.textContent = T('explorer.selected', '已选') + ' ' + S.sel.length +
           (S.sel.length === 1 ? ' · ' + baseName(S.sel[0]) : '');
       } else {
-        hint.textContent = cur ? (S.sel.length === 0 && S.pickMode && S.opts.select === 'dir'
-          ? T('explorer.hint.dir', '未选时取当前目录')
-          : T('explorer.hint.none', '未选择')) : '';
+        hint.textContent = cur ? T('explorer.hint.none', '未选择') : '';
       }
       if (ok) ok.disabled = S.pickMode && !S.sel.length && !(S.opts.select === 'dir' && S.cur);
     }
@@ -984,7 +995,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     });
     home.addEventListener('click', function () {
       hideTips();
-      navigate(S.home || '');
+      var t = homeTarget();
+      if (S.pickTree) return loadPick(t);
+      return navigate(t);
     });
     refresh.addEventListener('click', function () {
       hideTips();
@@ -1072,7 +1085,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     // ---------- 对外 ----------
 
-    var start = opts.start || opts.root || '';
+    var start = opts.start || opts.home || opts.root || '';
     if (opts.root && start === '') start = opts.root;
     load(start);
     // 打开就能用方向键走树：焦点先给面板本身，别停在页面别处。
