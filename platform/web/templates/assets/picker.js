@@ -199,8 +199,9 @@
       home: st.opts.home || '',
       title: T('picker.title.browse', '浏览'),
       // 选文件时不许把文件夹当结果交出去：单击只算"选中"，双击才是走进去。
+      // 「文件或目录」模式（打开工程）要允许目录，所以按 mode 分别判定。
       accept: function (e) {
-        if (st.opts.mode !== 'dir' && e.dir) {
+        if (st.opts.mode === 'file' && e.dir) {
           return { ok: false, msg: T('picker.need_file', '这是文件夹，双击进去再选文件') };
         }
         return { ok: true };

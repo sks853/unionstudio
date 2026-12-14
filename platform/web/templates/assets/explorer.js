@@ -92,7 +92,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     java: 'code', kt: 'code', py: 'code', rs: 'code', rb: 'code', php: 'code', lua: 'code',
     js: 'code', mjs: 'code', ts: 'code', tsx: 'code', jsx: 'code',
     json: 'config', yaml: 'config', yml: 'config', toml: 'config', ini: 'config', conf: 'config',
-    xml: 'config', env: 'config', mod: 'config', sum: 'config',
+    xml: 'config', env: 'config', mod: 'config', sum: 'config', uspp: 'config',
     md: 'doc', txt: 'doc', rst: 'doc', pdf: 'doc', doc: 'doc', docx: 'doc',
     html: 'web', htm: 'web', css: 'web', scss: 'web', vue: 'web',
     png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', svg: 'image', webp: 'image', ico: 'image',
@@ -706,7 +706,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       if (S.pickMode && S.sel.length) {
         hint.textContent = T('explorer.ok.pick', '确定将选择') + ' ' +
           (S.sel.length === 1 ? baseName(S.sel[0]) : S.sel.length + ' ' + T('explorer.items', '项'));
-      } else if (S.pickMode && S.opts.select === 'dir' && S.cur) {
+      } else if (S.pickMode && S.opts.select !== 'file' && S.cur) {
         hint.textContent = T('explorer.ok.cur', '未选择 · 确定取当前目录');
       } else if (S.sel.length) {
         hint.textContent = T('explorer.selected', '已选') + ' ' + S.sel.length +
@@ -714,7 +714,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       } else {
         hint.textContent = cur ? T('explorer.hint.none', '未选择') : '';
       }
-      if (ok) ok.disabled = S.pickMode && !S.sel.length && !(S.opts.select === 'dir' && S.cur);
+      if (ok) ok.disabled = S.pickMode && !S.sel.length && !(S.opts.select !== 'file' && S.cur);
     }
 
     function select(path, ev) {
@@ -1093,7 +1093,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     ok.addEventListener('click', function () {
       var paths = S.sel.slice();
-      if (!paths.length && S.opts.select === 'dir' && S.cur) paths = [S.cur];
+      // 没选中任何一项时：只选文件夹、或「文件或目录」模式都取当前所在目录。
+      if (!paths.length && S.opts.select !== 'file' && S.cur) paths = [S.cur];
       if (!paths.length) return;
       var entries = paths.map(function (p) { return node(p).entry; });
       if (opts.accept) {
