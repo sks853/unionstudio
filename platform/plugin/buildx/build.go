@@ -72,7 +72,7 @@ func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
 	}
 	res := Result{OK: err == nil, Output: out, MS: time.Since(start).Milliseconds()}
 	if err != nil {
-		res.Error = err.Error()
+		res.Error = friendlyBuildError(err, out, entry)
 		if cctx.Err() == context.DeadlineExceeded {
 			res.Error = "构建超时（180 秒）"
 		}
@@ -80,6 +80,25 @@ func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
 	}
 	res.Exe = filepath.Join(unitDir, entry)
 	return res
+}
+
+// friendlyBuildError 把工具链的原始报错换成能直接行动的话。
+//
+// 最常见的一种是「入口程序还在跑，写不进去」：Windows 报的是
+// CreateFile … being used by another process，用户看到只会一头雾水。
+// 只翻译这一类，其余原样保留——编不过的原因必须让作者看到原文。
+func friendlyBuildError(err error, output, entry string) string {
+	low := strings.ToLower(output)
+	for _, key := range []string{
+		"being used by another process",
+		"另一个程序正在使用此文件",
+		"the process cannot access the file",
+	} {
+		if strings.Contains(low, key) || strings.Contains(output, key) {
+			return "入口程序 " + entry + " 正在运行，写不进去：先在「运行」里停止，再构建"
+		}
+	}
+	return err.Error()
 }
 
 // PackageOptions 是一次打包的输入。
