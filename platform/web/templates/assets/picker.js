@@ -87,7 +87,7 @@
       '<div class="us-pk-box" role="dialog" aria-modal="true">' +
       '  <div class="us-pk-head"><b id="us-pk-title"></b><span class="spacer"></span>' +
       '    <select class="us-pk-filter" hidden></select>' +
-      '    <button type="button" class="mini ghost" data-act="close" aria-label="close">✕</button></div>' +
+      '    <button type="button" class="us-pk-x" data-act="close" title="关闭" aria-label="关闭">✕</button></div>' +
       '  <div class="us-pk-body"></div>' +
       '</div>';
     document.body.appendChild(root);

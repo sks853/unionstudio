@@ -1467,21 +1467,30 @@
         try { last = window.localStorage.getItem('us.install.dir') || ''; } catch (e) { last = ''; }
         var picked = await window.USPicker.pickFile({
           title: t('plugins.install_pick'),
+          multiple: true,
           start: last,
           filters: [{ name: t('plugins.install_filter'), ext: ['usp'] }]
         });
-        var path = Array.isArray(picked) ? picked[0]
-          : (picked && picked.paths ? picked.paths[0] : picked);
-        if (!path) return;
-        var slash = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+        // 选择器可以一次挑多个包：按顺序一个个装，谁失败就把谁列出来。
+        var paths = Array.isArray(picked) ? picked.slice()
+          : (picked && picked.paths ? picked.paths.slice() : (picked ? [picked] : []));
+        if (!paths.length) return;
+        var first = paths[0];
+        var slash = Math.max(first.lastIndexOf('\\'), first.lastIndexOf('/'));
         if (slash > 0) {
-          try { window.localStorage.setItem('us.install.dir', path.slice(0, slash)); } catch (e) { /* 记不住就算了 */ }
+          try { window.localStorage.setItem('us.install.dir', first.slice(0, slash)); } catch (e) { /* 记不住就算了 */ }
         }
-        try {
-          await api('/api/plugins/install-path', { method: 'POST', body: { path: path } });
-          hideError();
-          refresh();
-        } catch (e) { showError(e.message); }
+        var bad = [];
+        for (var i = 0; i < paths.length; i++) {
+          try {
+            await api('/api/plugins/install-path', { method: 'POST', body: { path: paths[i] } });
+          } catch (e) {
+            bad.push(paths[i].split(/[\\/]/).pop() + '：' + e.message);
+          }
+        }
+        if (bad.length) showError(bad.join('\n'));
+        else hideError();
+        refresh();
       };
       installBtn.addEventListener('click', startInstall);
       // 空列表里的安装入口与工具栏那个是同一个动作。

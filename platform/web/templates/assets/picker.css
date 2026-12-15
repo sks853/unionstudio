@@ -45,6 +45,29 @@
 /* 标题靠左，过滤与关闭靠右：中间的空隙把它撑开。 */
 .us-pk-head .spacer { flex: 1; }
 
+/* 关闭按钮：30×30 的方块，比正文按钮大一圈，鼠标不用瞄。 */
+.us-pk-x {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.us-pk-x:hover {
+  color: var(--txt);
+  background: var(--hoverline);
+  border-color: var(--accent);
+}
+
 .us-pk-bar {
   display: flex;
   align-items: center;
@@ -92,9 +115,16 @@
   flex: 1;
   min-height: 240px;
   display: flex;
-  padding: 8px;
+  padding: 0;
   background: var(--bg2);
   overflow: hidden;
+}
+
+/* 树贴着弹层边缘：再套一层内边距会多出一条黑缝和一圈重复的边框。 */
+.us-pk-body > .us-ex {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
 }
 
 .us-pk-roots {
