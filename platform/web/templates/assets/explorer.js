@@ -76,6 +76,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
   var SVG_HOME = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 7.3L8 2.9l5.2 4.4"/><path d="M4.4 6.9v6.2h7.2V6.9"/></svg>';
   var SVG_UP = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.8V4.4"/><path d="M4.3 7.9L8 4.2l3.7 3.7"/></svg>';
   var SVG_REFRESH = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.9 8a4.9 4.9 0 1 1-1.5-3.5"/><path d="M13.1 2.7v3.2H9.9"/></svg>';
+  // 「从我的电脑」：托盘 + 向上箭头，表示把本机的东西送过来（上传）。
+  var SVG_UPLOAD = '<svg class="ln" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.4V3.2"/><path d="M5.3 5.9L8 3.2l2.7 2.7"/><path d="M3.2 10.7v2.3h9.6v-2.3"/></svg>';
 
   function toolBtn(kind, title, svg) {
     var b = el('button', 'us-ex-ico us-ex-ico-' + kind);
@@ -213,10 +215,14 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     var home = toolBtn('home', T('explorer.home', '主目录'), SVG_HOME);
     var up = toolBtn('up', T('explorer.up', '上一级'), SVG_UP);
     var refresh = toolBtn('refresh', T('explorer.reload', '刷新'), SVG_REFRESH);
+    // 只在调用方给了 onRemote 时出现：浏览的是服务端这台机器，
+    // 想挑访问者自己电脑上的东西就走这个入口（上传后落到服务端）。
+    var remote = opts.onRemote ? toolBtn('remote', T('explorer.remote', '从我的电脑选择…'), SVG_UPLOAD) : null;
     home.hidden = !!opts.root;
     tools.appendChild(home);
     tools.appendChild(up);
     tools.appendChild(refresh);
+    if (remote) tools.appendChild(remote);
     var pathWrap = el('div', 'us-ex-pw');
     var pathIn = el('input', 'us-ex-path mono');
     pathIn.spellcheck = false;
@@ -1092,6 +1098,10 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         paintSelection();
         tree.scrollTop = viewTop;
       });
+    });
+    if (remote) remote.addEventListener('click', function () {
+      hideTips();
+      if (opts.onRemote) opts.onRemote();
     });
     go.addEventListener('mousedown', function (ev) {
       // 点「转到」时别让路径栏先失焦：失焦会把手打的路径撤回，转到就转了个旧地址。

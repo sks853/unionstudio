@@ -61,6 +61,7 @@
     "explorer.ok.cur": "未选择 · 确定取当前目录",
     "explorer.need_file": "这是文件夹，双击进去再选文件",
     "explorer.items": "项",
+    "explorer.remote": "从我的电脑选择…",
     "picker.uploading": "上传中",
     "picker.all": "全部",
 
@@ -251,6 +252,7 @@
     "explorer.ok.cur": "Nothing picked · uses the current folder",
     "explorer.need_file": "That is a folder — open it and pick a file",
     "explorer.items": "items",
+    "explorer.remote": "Choose from my computer…",
     "picker.uploading": "Uploading",
     "picker.all": "All",
 
@@ -441,6 +443,7 @@
     "explorer.ok.cur": "Нет выбора · берётся текущая папка",
     "explorer.need_file": "Это папка — откройте её и выберите файл",
     "explorer.items": "шт.",
+    "explorer.remote": "Выбрать на моём компьютере…",
     "picker.uploading": "Загрузка",
     "picker.all": "Все",
 
@@ -631,6 +634,7 @@
     "explorer.ok.cur": "Aucune sélection · dossier courant",
     "explorer.need_file": "C'est un dossier — ouvrez-le et choisissez un fichier",
     "explorer.items": "éléments",
+    "explorer.remote": "Choisir sur mon ordinateur…",
     "picker.uploading": "Envoi",
     "picker.all": "Tous",
 
@@ -821,6 +825,7 @@
     "explorer.ok.cur": "Nichts gewählt · aktueller Ordner",
     "explorer.need_file": "Das ist ein Ordner — hinein und eine Datei wählen",
     "explorer.items": "Einträge",
+    "explorer.remote": "Auf meinem Computer wählen…",
     "picker.uploading": "Wird hochgeladen",
     "picker.all": "Alle",
 
@@ -1011,6 +1016,7 @@
     "explorer.ok.cur": "未選択・現在のフォルダーを使用",
     "explorer.need_file": "フォルダです。開いてからファイルを選んでください",
     "explorer.items": "件",
+    "explorer.remote": "このパソコンから選ぶ…",
     "picker.uploading": "アップロード中",
     "picker.all": "すべて",
 
@@ -1201,6 +1207,7 @@
     "explorer.ok.cur": "선택 없음 · 현재 폴더 사용",
     "explorer.need_file": "폴더입니다. 열어서 파일을 선택하세요",
     "explorer.items": "개",
+    "explorer.remote": "내 컴퓨터에서 선택…",
     "picker.uploading": "업로드 중",
     "picker.all": "전체",
 

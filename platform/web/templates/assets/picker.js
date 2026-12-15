@@ -233,6 +233,38 @@
           saveDir(entry.path);
           close({ target: 'local', mode: st.opts.mode, paths: [entry.path], entries: [entry] });
         }
+      },
+      // 「从我的电脑选择」：浏览器读不到绝对路径，只能把文件送到服务端，
+      // 拿回上传后的绝对路径；结果形状与本地选择一致，调用方不用分两套。
+      onRemote: function () {
+        var mode = st.opts.mode;
+        var acc = (st.ext || '').split(',').filter(Boolean).map(function (x) {
+          return x.charAt(0) === '.' ? x : '.' + x;
+        }).join(',');
+        openRemote({
+          mode: mode,
+          multiple: !!st.opts.multiple,
+          accept: mode === 'dir' ? '' : acc,
+          upload: true,
+          uploadUrl: '/api/fs/upload',
+          title: st.opts.title
+        }).then(function (r) {
+          if (!r) return;
+          if (r.error) { window.alert(r.error); return; }
+          var paths = [], entries = [];
+          if (mode === 'dir' && r.dir) {
+            paths = [r.dir];
+            entries = [{ name: r.dir.split(/[\\/]/).pop(), path: r.dir, dir: true }];
+          } else {
+            (r.files || []).forEach(function (f) {
+              if (!f.path) return;
+              paths.push(f.path);
+              entries.push({ name: f.name, path: f.path, dir: false, size: f.size });
+            });
+          }
+          if (!paths.length) return;
+          close({ target: 'remote', mode: mode, paths: paths, entries: entries });
+        });
       }
     });
 
