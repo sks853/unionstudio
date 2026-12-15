@@ -161,7 +161,7 @@ func Default() *Config {
 		AdminListen: DefaultAdminListen,
 		SharedDir:   DefaultSharedDir(),
 		Log: LogConfig{
-			Enabled:  false,
+			Enabled:  true,
 			Dir:      "logs",
 			KeepDays: 7,
 			Level:    "info",

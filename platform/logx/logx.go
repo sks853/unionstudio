@@ -14,6 +14,7 @@
 package logx
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -112,6 +113,10 @@ type Logger struct {
 
 	// out 是标准输出，测试时可以换掉。
 	out io.Writer
+
+	// enc / encBuf 是落盘用的 JSON 编码器与复用缓冲，只在持 l.mu 时使用。
+	enc    *json.Encoder
+	encBuf bytes.Buffer
 }
 
 // Open 创建日志器。目录建不出来时不返回错误：调用方拿到一个只写标准输出的
@@ -130,6 +135,11 @@ func Open(o Options) (*Logger, error) {
 		ringCap:  ringCap,
 		ring:     make([]Entry, 0, ringCap),
 		out:      os.Stdout,
+	}
+	if !o.Enabled {
+		// 关掉常规日志时不预建目录与文件：error 落盘时再按需打开，
+		// 免得关掉开关还每天留一个空文件。
+		return l, nil
 	}
 	if err := l.rotateLocked(); err != nil {
 		l.enabled = false
@@ -155,6 +165,10 @@ func (l *Logger) Reconfigure(enabled bool, dir string, maxSizeMB, keepDays int, 
 	l.size = 0
 	l.day = ""
 	l.failed = 0
+	if !enabled {
+		// 开关关掉：不预先打开文件，等真的来了 error 再按需落盘。
+		return
+	}
 	_ = l.rotateLocked()
 }
 
@@ -315,8 +329,15 @@ func maskValue(v any) any {
 // ---------- 文件 ----------
 
 // writeFileLocked 负责按天分文件与按大小滚动。
+//
+// 开关只在「常规流水」上生效：error 及以上无条件落盘。日志可以嫌吵，
+// 但不能把已经出事的事实一起关掉——一次 panic 只剩顶栏一条通知、
+// 堆栈随着进程退出消失，是没法排查的。
 func (l *Logger) writeFileLocked(e Entry) {
-	if !l.enabled || strings.TrimSpace(l.dir) == "" {
+	if strings.TrimSpace(l.dir) == "" {
+		return
+	}
+	if !l.enabled && ParseLevel(e.Level) < Error {
 		return
 	}
 	day := e.Time.Format("2006-01-02")
@@ -326,11 +347,17 @@ func (l *Logger) writeFileLocked(e Entry) {
 			return
 		}
 	}
-	raw, err := json.Marshal(e)
-	if err != nil {
+	// JSON 编码关掉 HTML 转义：日志是给人读的，路径里的 & < > 不该变成 \u0026。
+	// 编码器与缓冲区常驻在 Logger 上，每条日志复用一次，不额外分配。
+	if l.enc == nil {
+		l.enc = json.NewEncoder(&l.encBuf)
+		l.enc.SetEscapeHTML(false)
+	}
+	l.encBuf.Reset()
+	if err := l.enc.Encode(e); err != nil {
 		return
 	}
-	raw = append(raw, '\n')
+	raw := l.encBuf.Bytes()
 	if l.maxBytes > 0 && l.size+int64(len(raw)) > l.maxBytes {
 		if err := l.rollLocked(); err != nil {
 			l.noteFailureLocked(err)
@@ -343,16 +370,27 @@ func (l *Logger) writeFileLocked(e Entry) {
 		l.noteFailureLocked(err)
 		return
 	}
+	// 落盘后立刻 Flush 到文件系统：一是进程被强杀时最后几条记录还在，
+	// 二是 Windows 上句柄打开期间目录里的文件长度可能不是最新值，
+	// 日志页按长度回读会读到 0 字节。平台日志量很小，这个代价可以接受。
+	if err := l.file.Sync(); err != nil {
+		l.noteFailureLocked(err)
+		return
+	}
 	l.failed = 0
 }
 
-// rotateLocked 打开当天文件并清理过期文件。
+// rotateLocked 按开关打开当天文件；关掉日志时什么都不做。
+// 需要「即使关掉也要写」的路径（error 落盘）直接调 rotateLockedAt。
 func (l *Logger) rotateLocked() error {
+	if !l.enabled {
+		return nil
+	}
 	return l.rotateLockedAt(time.Now().Format("2006-01-02"))
 }
 
 func (l *Logger) rotateLockedAt(day string) error {
-	if !l.enabled || strings.TrimSpace(l.dir) == "" {
+	if strings.TrimSpace(l.dir) == "" {
 		return nil
 	}
 	if err := os.MkdirAll(l.dir, 0o755); err != nil {

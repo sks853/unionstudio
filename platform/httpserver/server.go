@@ -105,9 +105,9 @@ type Deps struct {
 	Modules       []Module
 	// Hosts 是插件宿主方法表；为 nil 时 /api/capabilities 返回空表，
 	// 界面据此显示"这一版没有宿主能力"，而不是编一行假的。
-	Hosts *host.Dispatcher
-	Info          Info
-	StartedAt     time.Time
+	Hosts     *host.Dispatcher
+	Info      Info
+	StartedAt time.Time
 	// SharedDir 返回共享数据根的绝对路径（配置改动后要能反映出来），
 	// 为空表示这次装配没有共享根。
 	SharedDir func() string
@@ -262,26 +262,37 @@ func (s *Server) AdminHandler() http.Handler {
 
 // recoverMW 是最外层的 panic 恢复。包装的 ResponseWriter 必须透传 http.Flusher：
 // /api/events 是 SSE，Flusher 被包装层吃掉后，心跳与状态推送会一直缓冲到连接关闭。
+//
+// 它同时负责一件事：把「服务端自己出错」落进日志。2xx/3xx 不进日志（日志页不是
+// 访问流水），4xx 记 debug，5xx 记 error 并带完整现场——请求上下文、耗时与堆栈。
 func (s *Server) recoverMW(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rw := &recoverWriter{ResponseWriter: w}
+		start := time.Now()
 		defer func() {
 			if v := recover(); v != nil {
-				stack := string(debug.Stack())
+				stack := strings.TrimRight(string(debug.Stack()), "\n")
+				dur := time.Since(start)
+				fields := s.reqFields(r, dur)
+				fields = append(fields, "status", 500, "err", fmt.Sprint(v), "stack", stack)
 				if s.logs != nil {
-					s.logs.Logger().Error("http", "请求处理 panic",
-						"method", r.Method, "path", r.URL.Path, "err", fmt.Sprint(v), "stack", stack)
+					s.logs.Logger().Error("http", "请求处理 panic", fields...)
 				} else {
 					// 没有日志管理器时退回标准库 logger，避免 panic 现场丢失。
 					s.logger.Printf("[http] panic %s %s: %v\n%s", r.Method, r.URL.Path, v, stack)
 				}
 				// 请求处理崩掉是"必须让人知道"的事：记一条通知，顶栏能立刻看到。
+				// 通知里带上日志位置，点不到堆栈的人至少知道去哪儿找。
 				if s.notes != nil {
+					body := fmt.Sprintf("%s %s: %v", r.Method, r.URL.Path, v)
+					if dir := s.logDir(); dir != "" {
+						body += "（堆栈见日志 " + dir + "）"
+					}
 					s.notes.Publish(notify.In{
 						Level:  notify.LevelError,
 						Source: "http",
 						Title:  "请求处理 panic",
-						Body:   fmt.Sprintf("%s %s: %v", r.Method, r.URL.Path, v),
+						Body:   body,
 					})
 				}
 				// 已经写过响应头就不能再补 500；没写过才回一份 JSON 错误。
@@ -291,22 +302,89 @@ func (s *Server) recoverMW(next http.Handler) http.Handler {
 			}
 		}()
 		next.ServeHTTP(rw, r)
+		s.observeRequest(r, rw, time.Since(start))
 	})
 }
 
-// recoverWriter 记录响应头是否已写出，并把 Flusher 能力透传给底层。
+// observeRequest 把 4xx/5xx 记进日志。5xx 是服务端自己的问题，必须落盘；
+// 4xx 是调用方的问题，只在 debug 级别留痕，免得把日志刷成访问流水。
+func (s *Server) observeRequest(r *http.Request, rw *recoverWriter, dur time.Duration) {
+	status := rw.status
+	if status == 0 {
+		// 处理器什么都没写、也没写头：按 200 处理，不属于错误。
+		return
+	}
+	if status < 400 {
+		return
+	}
+	if s.logs == nil {
+		return
+	}
+	fields := append(s.reqFields(r, dur), "status", status)
+	if status >= 500 {
+		s.logs.Logger().Error("http", "请求处理失败", fields...)
+		return
+	}
+	s.logs.Logger().Debug("http", "请求被拒绝", fields...)
+}
+
+// reqFields 是请求上下文里「能安全落盘」的字段集合。
+//
+// 刻意不记请求头全集、请求体与 Cookie：Authorization、会话票据与业务载荷
+// 都不该进日志。连接信息只记主机地址，不记端口与代理链。以后换成 TLS
+// 传输时，这里会自动多出 https，证书与指纹仍按同一原则不入日志。
+func (s *Server) reqFields(r *http.Request, dur time.Duration) []any {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	kv := []any{
+		"method", r.Method,
+		"path", r.URL.Path,
+		"proto", scheme + "/" + r.Proto,
+		"remote", logx.ClientHost(r.RemoteAddr),
+		"ua", logx.Cut(r.UserAgent(), 160),
+		"dur_ms", dur.Milliseconds(),
+	}
+	if q := logx.MaskQuery(r.URL.RawQuery); q != "" {
+		kv = append(kv, "query", q)
+	}
+	if r.ContentLength > 0 {
+		kv = append(kv, "body_len", r.ContentLength)
+	}
+	if id := strings.TrimSpace(r.Header.Get("X-Request-Id")); id != "" {
+		kv = append(kv, "req_id", logx.Cut(id, 64))
+	}
+	return kv
+}
+
+// logDir 返回当前日志目录，供通知里指路；没有日志能力时返回空串。
+func (s *Server) logDir() string {
+	if s.logs == nil {
+		return ""
+	}
+	return s.logs.Logger().Dir()
+}
+
+// recoverWriter 记录响应头是否已写出、状态码是多少，并把 Flusher 能力透传给底层。
 type recoverWriter struct {
 	http.ResponseWriter
 	wroteHeader bool
+	status      int
 }
 
 func (rw *recoverWriter) WriteHeader(code int) {
 	rw.wroteHeader = true
+	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
 }
 
 func (rw *recoverWriter) Write(p []byte) (int, error) {
-	rw.wroteHeader = true
+	if !rw.wroteHeader {
+		// 处理器直接 Write 不调 WriteHeader 时，状态码隐含为 200。
+		rw.wroteHeader = true
+		rw.status = http.StatusOK
+	}
 	return rw.ResponseWriter.Write(p)
 }
 
@@ -479,9 +557,9 @@ type Status struct {
 	Modules     []string      `json:"modules"`
 	Plugins     PluginSummary `json:"plugins"`
 	// Landing 说明首页指向的插件现在能不能去：侧栏那一项据此开关。
-	Landing   LandingState  `json:"landing"`
-	Downloads DownSummary   `json:"downloads"`
-	Protected ProtSummary   `json:"protected"`
+	Landing   LandingState `json:"landing"`
+	Downloads DownSummary  `json:"downloads"`
+	Protected ProtSummary  `json:"protected"`
 	// Notifications 只带未读与级别计数：顶栏角标靠它，列表另外拉。
 	Notifications notify.Summary `json:"notifications"`
 	Warning       string         `json:"warning"`

@@ -44,6 +44,8 @@ type Status struct {
 	KeepDays  int    `json:"keep_days"`
 	Ring      int    `json:"ring"`
 	Files     int    `json:"files"`
+	// ErrorsOnly 表示常规日志关掉了，但 error 及以上仍会落盘。
+	ErrorsOnly bool `json:"errors_only"`
 }
 
 // Manager 把 Logger、配置参数、文件清单与管理面读接口接在一起。
@@ -121,6 +123,10 @@ func (m *Manager) Status() Status {
 
 	// 不持 m.mu 调 Files：Files 内部也要取 m.mu，Go 的互斥锁不可重入。
 	st.Files = len(m.Files())
+	if !m.enabled {
+		// 开关关掉并不等于完全无记录：error 及以上仍会落盘。
+		st.ErrorsOnly = true
+	}
 	return st
 }
 

@@ -19,18 +19,20 @@ const (
 
 // View 是 GET /api/logs 的响应形状，字段名与前端、契约固定对齐，不要随意改。
 type View struct {
-	Enabled   bool       `json:"enabled"`
-	Dir       string     `json:"dir"`
-	Level     string     `json:"level"`
-	MaxSizeMB int        `json:"max_size_mb"`
-	KeepDays  int        `json:"keep_days"`
-	Ring      int        `json:"ring"`
-	Source    string     `json:"source"`
-	File      string     `json:"file"`
-	Truncated bool       `json:"truncated"`
-	Comps     []string   `json:"comps"`
-	Files     []FileInfo `json:"files"`
-	Entries   []Entry    `json:"entries"`
+	Enabled   bool   `json:"enabled"`
+	Dir       string `json:"dir"`
+	Level     string `json:"level"`
+	MaxSizeMB int    `json:"max_size_mb"`
+	KeepDays  int    `json:"keep_days"`
+	Ring      int    `json:"ring"`
+	Source    string `json:"source"`
+	File      string `json:"file"`
+	Truncated bool   `json:"truncated"`
+	// ErrorsOnly 表示常规日志关闭、只有 error 及以上落盘，界面据此提示。
+	ErrorsOnly bool       `json:"errors_only"`
+	Comps      []string   `json:"comps"`
+	Files      []FileInfo `json:"files"`
+	Entries    []Entry    `json:"entries"`
 }
 
 // Mount 把日志接口挂到 mux 上：GET /api/logs、POST /api/logs/clear。
@@ -108,6 +110,7 @@ func Mount(mux *http.ServeMux, m *Manager) {
 		view.MaxSizeMB = st.MaxSizeMB
 		view.KeepDays = st.KeepDays
 		view.Ring = st.Ring
+		view.ErrorsOnly = st.ErrorsOnly
 
 		writeJSON(w, http.StatusOK, view)
 	})
