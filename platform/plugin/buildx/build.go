@@ -14,6 +14,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -99,7 +102,10 @@ func (r *Runner) build(ctx context.Context, unitDir, entry, kind string) Result 
 		ldflags += " -X main.version=" + v
 	}
 	args := []string{"build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", entry}
-	if kind != "" {
+	// 入口有两条来源：构建器注入（工程里不写 main），或工程自带的 main（老插件
+	// 自己握手、自己起服务）。工程里已经有 main 时再注入一份，编译会直接报
+	// main redeclared 与 undefined: impl，所以先看清再决定注不注入。
+	if kind != "" && !hasOwnMain(unitDir) {
 		overlay, cleanup, err := writeOverlay(unitDir, EntrySource(kind))
 		if err != nil {
 			return Result{Error: "注入入口失败: " + err.Error()}
@@ -129,6 +135,34 @@ func (r *Runner) build(ctx context.Context, unitDir, entry, kind string) Result 
 	}
 	res.Exe = filepath.Join(unitDir, entry)
 	return res
+}
+
+// hasOwnMain 报告单元目录里是否已经有 package main 的 func main。
+//
+// 老插件把入口写在工程里：自己读端口环境变量、自己握手、自己起服务；
+// 新插件不写入口，交给构建器按 kind 注入。两种形态都要能编，判断依据只看
+// 源码里有没有 main，不看清单——清单上看不出这件事。
+func hasOwnMain(unitDir string) bool {
+	ents, err := os.ReadDir(unitDir)
+	if err != nil {
+		return false
+	}
+	fset := token.NewFileSet()
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(unitDir, e.Name()), nil, parser.SkipObjectResolution)
+		if err != nil || f.Name == nil || f.Name.Name != "main" {
+			continue
+		}
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "main" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // writeOverlay 把入口源码写成 go build 的 overlay：虚拟路径就是工程里的
