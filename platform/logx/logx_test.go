@@ -12,13 +12,13 @@ import (
 // TestParseLevel 覆盖配置里可能出现的写法：大小写、warning 别名与非法值。
 func TestParseLevel(t *testing.T) {
 	cases := map[string]Level{
-		"":        Info,
+		"":        Error,
 		" INFO ":  Info,
 		"debug":   Debug,
 		"Warning": Warn,
 		"warn":    Warn,
 		"error":   Error,
-		"trace":   Info, // 写错一个词宁可回落 info，也不要静默丢掉整段日志
+		"trace":   Error, // 写错一个词退到最保守的一级：宁可只留错误，也不把日志刷成流水
 	}
 	for in, want := range cases {
 		if got := ParseLevel(in); got != want {
@@ -55,7 +55,7 @@ func TestSanitize(t *testing.T) {
 // 这是设置页「查看文件」与外部 jq 消费的前提。
 func TestLoggerWritesJSONL(t *testing.T) {
 	dir := t.TempDir()
-	l, err := Open(Options{Dir: dir, Enabled: true, Level: Debug, Ring: 10})
+	l, err := Open(Options{Dir: dir, Level: Debug, Ring: 10})
 	if err != nil {
 		t.Fatalf("打开日志器失败: %v", err)
 	}

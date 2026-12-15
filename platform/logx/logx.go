@@ -55,18 +55,21 @@ func (l Level) String() string {
 	}
 }
 
-// ParseLevel 解析配置里的级别字符串。空串或无法识别时按 info 处理：
-// 宁可多记，也不要因为写错一个词就丢掉整段日志。
+// ParseLevel 解析配置里的级别字符串。空串或无法识别时按 error 处理：
+// 默认只留错误。写错一个词就退化成"记一切"会把日志撑满，退化成"什么都不记"
+// 又会漏掉事故，两头都不该走；error 是唯一不会骗人的保守选择。
 func ParseLevel(s string) Level {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "debug":
 		return Debug
+	case "info":
+		return Info
 	case "warn", "warning":
 		return Warn
 	case "error":
 		return Error
 	default:
-		return Info
+		return Error
 	}
 }
 
@@ -81,9 +84,11 @@ type Entry struct {
 }
 
 // Options 是日志器的初始参数。零值可用：目录为空时只写标准输出。
+//
+// 只有级别，没有开关：级别本身就是"记到哪一层为止"。
+// 级别缺省为 error——能丢的都能再查，错误丢了就查不回来。
 type Options struct {
 	Dir       string
-	Enabled   bool
 	MaxSizeMB int // 单文件上限；<=0 表示不按大小滚动
 	KeepDays  int // 保留天数；<=0 表示不清理
 	Level     Level
@@ -98,7 +103,6 @@ type Logger struct {
 	dir      string
 	maxBytes int64
 	keepDays int
-	enabled  bool
 	level    Level
 
 	file *os.File
@@ -130,30 +134,19 @@ func Open(o Options) (*Logger, error) {
 		dir:      o.Dir,
 		maxBytes: int64(o.MaxSizeMB) << 20,
 		keepDays: o.KeepDays,
-		enabled:  o.Enabled,
 		level:    o.Level,
 		ringCap:  ringCap,
 		ring:     make([]Entry, 0, ringCap),
 		out:      os.Stdout,
 	}
-	if !o.Enabled {
-		// 关掉常规日志时不预建目录与文件：error 落盘时再按需打开，
-		// 免得关掉开关还每天留一个空文件。
-		return l, nil
-	}
-	if err := l.rotateLocked(); err != nil {
-		l.enabled = false
-		return l, err
-	}
 	return l, nil
 }
 
-// Reconfigure 在配置热加载后调用，切换开停、目录、滚动、保留与级别。
+// Reconfigure 在配置热加载后调用，切换目录、滚动、保留与级别。
 // 切不过去不报错：保持只写标准输出，下一次写入会再试。
-func (l *Logger) Reconfigure(enabled bool, dir string, maxSizeMB, keepDays int, level Level) {
+func (l *Logger) Reconfigure(dir string, maxSizeMB, keepDays int, level Level) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.enabled = enabled
 	l.dir = dir
 	l.maxBytes = int64(maxSizeMB) << 20
 	l.keepDays = keepDays
@@ -165,11 +158,6 @@ func (l *Logger) Reconfigure(enabled bool, dir string, maxSizeMB, keepDays int, 
 	l.size = 0
 	l.day = ""
 	l.failed = 0
-	if !enabled {
-		// 开关关掉：不预先打开文件，等真的来了 error 再按需落盘。
-		return
-	}
-	_ = l.rotateLocked()
 }
 
 // ---------- 记录 ----------
@@ -330,14 +318,14 @@ func maskValue(v any) any {
 
 // writeFileLocked 负责按天分文件与按大小滚动。
 //
-// 开关只在「常规流水」上生效：error 及以上无条件落盘。日志可以嫌吵，
-// 但不能把已经出事的事实一起关掉——一次 panic 只剩顶栏一条通知、
-// 堆栈随着进程退出消失，是没法排查的。
+// 是否落盘只看级别：级别以上才写。这里没有"总开关"——把开关关掉会把
+// error 一起关掉，一次 panic 就只剩顶栏一条提示、堆栈随进程退出消失，
+// 那是没法排查的。
 func (l *Logger) writeFileLocked(e Entry) {
 	if strings.TrimSpace(l.dir) == "" {
 		return
 	}
-	if !l.enabled && ParseLevel(e.Level) < Error {
+	if ParseLevel(e.Level) < l.level {
 		return
 	}
 	day := e.Time.Format("2006-01-02")
@@ -380,12 +368,9 @@ func (l *Logger) writeFileLocked(e Entry) {
 	l.failed = 0
 }
 
-// rotateLocked 按开关打开当天文件；关掉日志时什么都不做。
-// 需要「即使关掉也要写」的路径（error 落盘）直接调 rotateLockedAt。
+// rotateLocked 打开当天文件。启动时不预建：级别定在 error 的日子，
+// 没出错就不该凭空多一个空文件，第一条够级别的日志来了再开。
 func (l *Logger) rotateLocked() error {
-	if !l.enabled {
-		return nil
-	}
 	return l.rotateLockedAt(time.Now().Format("2006-01-02"))
 }
 

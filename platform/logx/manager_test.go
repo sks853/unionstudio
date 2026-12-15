@@ -10,16 +10,16 @@ import (
 	"time"
 )
 
-// newTestManager 用临时目录装配一个落盘开启、级别 Debug 的管理器；
+// newTestManager 用临时目录装配一个级别 Debug 的管理器；
 // 日志目录走 t.TempDir()，不往仓库目录写任何文件。
 func newTestManager(t *testing.T) (*Manager, *Logger, string) {
 	t.Helper()
 	dir := t.TempDir()
-	l, err := Open(Options{Dir: dir, Enabled: true, Level: Debug, Ring: 100})
+	l, err := Open(Options{Dir: dir, Level: Debug, Ring: 100})
 	if err != nil {
 		t.Fatalf("打开日志器失败: %v", err)
 	}
-	m := NewManager(l, ManagerOptions{Dir: dir, Enabled: true, Level: Debug, Ring: 100})
+	m := NewManager(l, ManagerOptions{Dir: dir, Level: Debug, Ring: 100})
 	// 测试结束关闭句柄：Windows 上打开着的文件删不掉，不Close 会让 TempDir 清理失败。
 	t.Cleanup(func() { _ = l.Close() })
 	return m, l, dir
@@ -186,6 +186,8 @@ func TestManagerFilesOrderAndCurrent(t *testing.T) {
 	m, _, dir := newTestManager(t)
 	writeJSONL(t, dir, "unionstudio-2026-12-11.jsonl", []string{"前天"})
 	writeJSONL(t, dir, "unionstudio-2026-12-12.jsonl", []string{"昨天"})
+	// 当天文件是懒创建的：写一条才落到磁盘上。
+	m.Logger().Info("test", "创建当天文件")
 
 	files := m.Files()
 	if len(files) < 3 {

@@ -77,16 +77,15 @@ func (s *Server) logSection() web.Section {
 		TitleKey: "settings.log_section",
 		Column:   1,
 		Fields: []web.Field{
-			{Key: "enabled", LabelKey: "settings.log.enabled", Kind: web.KindSwitch, Checked: cfg.Log.Enabled},
-			{Key: "dir", LabelKey: "settings.log.dir", Kind: web.KindPath, Value: s.absPath(cfg.Log.Dir), DependsOn: "enabled"},
-			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), DependsOn: "enabled", Options: []web.Option{
+			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), HintKey: "settings.log.level_hint", Options: []web.Option{
 				{Value: "debug", LabelKey: "settings.log.level_debug"},
 				{Value: "info", LabelKey: "settings.log.level_info"},
 				{Value: "warn", LabelKey: "settings.log.level_warn"},
 				{Value: "error", LabelKey: "settings.log.level_error"},
 			}},
-			{Key: "max_size_mb", LabelKey: "settings.log.max_size_mb", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.MaxSizeMB), Min: 0, Step: 1, HintKey: "settings.log.size_hint", DependsOn: "enabled"},
-			{Key: "keep_days", LabelKey: "settings.log.keep_days", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.KeepDays), Min: 0, Step: 1, HintKey: "settings.log.days_hint", DependsOn: "enabled"},
+			{Key: "dir", LabelKey: "settings.log.dir", Kind: web.KindPath, Value: s.absPath(cfg.Log.Dir)},
+			{Key: "max_size_mb", LabelKey: "settings.log.max_size_mb", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.MaxSizeMB), Min: 0, Step: 1, HintKey: "settings.log.size_hint"},
+			{Key: "keep_days", LabelKey: "settings.log.keep_days", Kind: web.KindNumber, Value: fmt.Sprint(cfg.Log.KeepDays), Min: 0, Step: 1, HintKey: "settings.log.days_hint"},
 		},
 		Actions: []web.Field{
 			{LabelKey: "logs.open", URL: "/p/logs", Method: http.MethodGet, Style: "ghost", Navigate: true},
@@ -119,12 +118,14 @@ func (s *Server) absPath(dir string) string {
 	return filepath.Join(s.st.Dir(), dir)
 }
 
+// levelOf 把配置里的级别收敛成下拉值；空或写错一律按 error——
+// 日志的默认是"只留错误"，宁可少记流水，不可漏掉出事。
 func levelOf(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "debug", "info", "warn", "error":
 		return strings.ToLower(strings.TrimSpace(v))
 	default:
-		return "info"
+		return "error"
 	}
 }
 
@@ -142,9 +143,6 @@ func (s *Server) saveConsole(changes map[string]any) error {
 
 func (s *Server) saveLogSection(changes map[string]any) error {
 	cfg := *s.st.Snapshot()
-	if v, ok := changes["enabled"]; ok {
-		cfg.Log.Enabled = web.AsBool(v)
-	}
 	if v, ok := changes["dir"]; ok {
 		dir := strings.TrimSpace(web.AsString(v))
 		if dir == "" {

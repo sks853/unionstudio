@@ -28,13 +28,15 @@ import (
 )
 
 // LogConfig 是运行日志的落盘行为。
+//
+// 这里没有"总开关"：日志是按级别说话的，开关是级别的一种退化写法，
+// 而"关掉"会把 error 一起关掉——那才是真正不能丢的东西。
 type LogConfig struct {
-	Enabled   bool   `json:"enabled"`
 	Dir       string `json:"dir"`         // 相对配置文件所在目录；绝对路径按原样用
 	MaxSizeMB int    `json:"max_size_mb"` // 单个日志文件上限，超过即滚动；0 表示不限制
 	KeepDays  int    `json:"keep_days"`   // 保留天数，0 表示不清理
-	// Level 是最低记录级别：debug/info/warn/error，空按 info。
-	// 与 logx.ParseLevel 的取值对齐，写错一个词宁可回落 info 也不要丢日志。
+	// Level 是最低记录级别：debug/info/warn/error，空按 error。
+	// 与 logx.ParseLevel 的取值对齐：写错一个词宁可落到最保守的 error，也不要开始丢错误。
 	Level string `json:"level"`
 }
 
@@ -161,10 +163,9 @@ func Default() *Config {
 		AdminListen: DefaultAdminListen,
 		SharedDir:   DefaultSharedDir(),
 		Log: LogConfig{
-			Enabled:  true,
 			Dir:      "logs",
 			KeepDays: 7,
-			Level:    "info",
+			Level:    "error",
 		},
 		Download: DownloadConfig{
 			Dir:      "downloads",
@@ -265,8 +266,8 @@ func Validate(c *Config) error {
 			return fmt.Errorf("auth.session_ttl_sec 必须在 60..%d 之间", 30*24*3600)
 		}
 	}
-	if c.Log.Enabled && strings.TrimSpace(c.Log.Dir) == "" {
-		return errors.New("开启日志时 log.dir 不能为空")
+	if strings.TrimSpace(c.Log.Dir) == "" {
+		return errors.New("log.dir 不能为空")
 	}
 	if c.Log.MaxSizeMB < 0 || c.Log.MaxSizeMB > MaxSizeMBLimit {
 		return fmt.Errorf("log.max_size_mb 必须在 0..%d 之间（0 表示不限制），当前 %d", MaxSizeMBLimit, c.Log.MaxSizeMB)

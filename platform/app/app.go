@@ -145,7 +145,6 @@ func New(opts Options) (*App, error) {
 	logLevel := logx.ParseLevel(cfg.Log.Level)
 	logger, logErr := logx.Open(logx.Options{
 		Dir:       logDir,
-		Enabled:   cfg.Log.Enabled,
 		MaxSizeMB: cfg.Log.MaxSizeMB,
 		KeepDays:  cfg.Log.KeepDays,
 		Level:     logLevel,
@@ -159,7 +158,6 @@ func New(opts Options) (*App, error) {
 	// /api/logs 也从它读内存缓冲与文件清单。
 	logs := logx.NewManager(logger, logx.ManagerOptions{
 		Dir:       logDir,
-		Enabled:   cfg.Log.Enabled,
 		MaxSizeMB: cfg.Log.MaxSizeMB,
 		KeepDays:  cfg.Log.KeepDays,
 		Level:     logLevel,
@@ -420,7 +418,7 @@ func (a *App) Run() error {
 			return
 		}
 		// 热更新走管理器：它同时更新自身记录的配置快照，供 Status() 与 /api/logs 读取。
-		a.logs.Reconfigure(c.Log.Enabled, absPath(a.cfg.Dir(), c.Log.Dir), c.Log.MaxSizeMB, c.Log.KeepDays, logx.ParseLevel(c.Log.Level))
+		a.logs.Reconfigure(absPath(a.cfg.Dir(), c.Log.Dir), c.Log.MaxSizeMB, c.Log.KeepDays, logx.ParseLevel(c.Log.Level))
 		// 共享根改了就地生效：插件下次启动进程时拿到新路径。
 		a.pm.SetPaths(a.cfg.Dir(), resolveShared(a.cfg.Dir(), c.SharedDir))
 		go a.pm.SyncConfig(ctx)

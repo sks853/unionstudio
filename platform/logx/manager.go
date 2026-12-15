@@ -20,7 +20,6 @@ const readBackLimit int64 = 8 << 20
 // ManagerOptions 是一次装配的初始参数；Dir 必须是解析后的绝对路径。
 type ManagerOptions struct {
 	Dir       string
-	Enabled   bool
 	MaxSizeMB int
 	KeepDays  int
 	Level     Level
@@ -36,16 +35,16 @@ type FileInfo struct {
 }
 
 // Status 是日志能力的当前状态。
+//
+// 没有"是否开启"这一项：日志只有"记到哪一级"。Level 就是答案，
+// error 意味着只留错误，debug 意味着连过程都留。
 type Status struct {
-	Enabled   bool   `json:"enabled"`
 	Dir       string `json:"dir"`
 	Level     string `json:"level"`
 	MaxSizeMB int    `json:"max_size_mb"`
 	KeepDays  int    `json:"keep_days"`
 	Ring      int    `json:"ring"`
 	Files     int    `json:"files"`
-	// ErrorsOnly 表示常规日志关掉了，但 error 及以上仍会落盘。
-	ErrorsOnly bool `json:"errors_only"`
 }
 
 // Manager 把 Logger、配置参数、文件清单与管理面读接口接在一起。
@@ -57,7 +56,6 @@ type Manager struct {
 	mu        sync.Mutex
 	logger    *Logger
 	dir       string
-	enabled   bool
 	maxSizeMB int
 	keepDays  int
 	level     Level
@@ -73,7 +71,6 @@ func NewManager(l *Logger, o ManagerOptions) *Manager {
 	return &Manager{
 		logger:    l,
 		dir:       o.Dir,
-		enabled:   o.Enabled,
 		maxSizeMB: o.MaxSizeMB,
 		keepDays:  o.KeepDays,
 		level:     o.Level,
@@ -87,9 +84,8 @@ func (m *Manager) Logger() *Logger { return m.logger }
 // Reconfigure 在配置热加载后调用：先记住新值供 Status 使用，再转交 Logger
 // 完成句柄与滚动参数的切换。Logger 切不过去时内部会降级为只写标准输出，
 // 这里不额外报错。
-func (m *Manager) Reconfigure(enabled bool, dir string, maxSizeMB, keepDays int, level Level) {
+func (m *Manager) Reconfigure(dir string, maxSizeMB, keepDays int, level Level) {
 	m.mu.Lock()
-	m.enabled = enabled
 	m.dir = dir
 	m.maxSizeMB = maxSizeMB
 	m.keepDays = keepDays
@@ -97,7 +93,7 @@ func (m *Manager) Reconfigure(enabled bool, dir string, maxSizeMB, keepDays int,
 	m.mu.Unlock()
 
 	// 锁顺序：Manager 已释放，Logger.Reconfigure 内部自取 l.mu。
-	m.logger.Reconfigure(enabled, dir, maxSizeMB, keepDays, level)
+	m.logger.Reconfigure(dir, maxSizeMB, keepDays, level)
 }
 
 // Level 返回当前级别。
@@ -112,7 +108,6 @@ func (m *Manager) Level() Level {
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	st := Status{
-		Enabled:   m.enabled,
 		Dir:       m.dir,
 		Level:     m.level.String(),
 		MaxSizeMB: m.maxSizeMB,
@@ -123,10 +118,6 @@ func (m *Manager) Status() Status {
 
 	// 不持 m.mu 调 Files：Files 内部也要取 m.mu，Go 的互斥锁不可重入。
 	st.Files = len(m.Files())
-	if !m.enabled {
-		// 开关关掉并不等于完全无记录：error 及以上仍会落盘。
-		st.ErrorsOnly = true
-	}
 	return st
 }
 
@@ -322,13 +313,13 @@ func (m *Manager) Clear() (removed int, err error) {
 		}
 	}
 
-	// 第三步：重新打开当天文件；目录不可写时 rotateLocked 内部降级，不判 Clear 失败。
-	_ = l.rotateLocked()
+	// 第三步：不预建新文件。清空只是"把旧的删掉"，下一行够级别的日志来了自己会开，
+	// 省得清完又立刻留下一个空文件。
 	return removed, nil
 }
 
-// currentBase 返回当前正在写的日志文件名（不含目录）。打开着就用句柄名，
-// 没打开时回退到按当天日期拼出的名字。
+// currentBase 返回「今天这份」日志的文件名（不含目录）。文件是懒打开的：
+// 还没写过东西时没有句柄，但今天那份仍然是今天的，界面不该把它标成历史文件。
 func (m *Manager) currentBase(l *Logger) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -338,7 +329,7 @@ func (m *Manager) currentBase(l *Logger) string {
 	if l.day != "" {
 		return "unionstudio-" + l.day + ".jsonl"
 	}
-	return ""
+	return "unionstudio-" + time.Now().Format("2006-01-02") + ".jsonl"
 }
 
 // IsLogFile 判断一个名字是否属于平台的日志文件。管理面在把名字交给 ReadFile

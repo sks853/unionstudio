@@ -7,19 +7,20 @@ import (
 	"testing"
 )
 
-// TestDisabledStillWritesErrors 钉住这条约定：常规日志关掉之后，error 及以上的
-// 记录仍然落盘。一次 panic 只剩顶栏通知、堆栈随进程消失，是没法排查的。
-func TestDisabledStillWritesErrors(t *testing.T) {
+// TestErrorLevelWritesOnlyErrors 钉住默认行为：级别定在 error 时只有 error 及以上落盘。
+// 这里没有"关掉日志"这种东西——关掉会把错误一起关掉，一次 panic 只剩顶栏通知、
+// 堆栈随进程消失，是没法排查的。
+func TestErrorLevelWritesOnlyErrors(t *testing.T) {
 	dir := t.TempDir()
-	l, err := Open(Options{Dir: dir, Enabled: false, Level: Info, KeepDays: 7})
+	l, err := Open(Options{Dir: dir, Level: Error, KeepDays: 7})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	defer l.Close()
 
-	// 关掉时不该预先建文件：目录里此刻应当是空的。
+	// 级别够不着的日子不该预先建文件：目录里此刻应当是空的。
 	if des, _ := os.ReadDir(dir); len(des) != 0 {
-		t.Fatalf("关闭状态下不应预建日志文件，实际有 %d 个", len(des))
+		t.Fatalf("没有够级别的记录时不应预建日志文件，实际有 %d 个", len(des))
 	}
 
 	l.Info("app", "这条不该落盘")

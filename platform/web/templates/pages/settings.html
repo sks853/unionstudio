@@ -76,6 +76,7 @@
     <option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}} data-i18n="{{.LabelKey}}"></option>
     {{end}}
   </select>
+  {{if .HintKey}}<div class="hint" data-i18n="{{.HintKey}}"></div>{{end}}
 </div>
 {{end}}
 

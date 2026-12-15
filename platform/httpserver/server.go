@@ -550,8 +550,7 @@ type Status struct {
 	SharedDir string `json:"shared_dir"`
 	// LogRoot 是日志目录解析后的绝对路径；配置里存的是相对实例根的值。
 	LogRoot string `json:"log_root"`
-	// LogEnabled / LogLevel 是日志能力开关与当前级别，设置页据此展示日志状态。
-	LogEnabled  bool          `json:"log_enabled"`
+	// LogLevel 是日志当前记录到哪一级（debug/info/warn/error），设置页据此展示。
 	LogLevel    string        `json:"log_level"`
 	AdminListen string        `json:"admin_listen"`
 	Modules     []string      `json:"modules"`
@@ -615,14 +614,12 @@ func (s *Server) status() Status {
 			st.LogRoot = filepath.Join(s.st.Dir(), st.LogRoot)
 		}
 	}
-	// 日志开关与级别优先取管理器快照（热更新后立即反映）；没装管理器时回落配置值。
+	// 日志级别优先取管理器快照（热更新后立即反映）；没装管理器时回落配置值。
 	if s.logs != nil {
 		ls := s.logs.Status()
-		st.LogEnabled = ls.Enabled
 		st.LogLevel = ls.Level
 	} else {
-		st.LogEnabled = cfg.Log.Enabled
-		st.LogLevel = cfg.Log.Level
+		st.LogLevel = levelOf(cfg.Log.Level)
 	}
 	if !s.startedAt.IsZero() {
 		st.UptimeSec = int64(time.Since(s.startedAt).Seconds())

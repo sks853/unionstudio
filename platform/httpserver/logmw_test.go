@@ -13,16 +13,16 @@ import (
 	"unionstudio/platform/logx"
 )
 
-// newTestLogs 起一份写临时目录、debug 级别的日志管理器。
-func newTestLogs(t *testing.T, enabled bool) (*logx.Manager, string) {
+// newTestLogs 起一份写临时目录、级别为 lv 的日志管理器。
+func newTestLogs(t *testing.T, lv logx.Level) (*logx.Manager, string) {
 	t.Helper()
 	dir := t.TempDir()
-	l, err := logx.Open(logx.Options{Dir: dir, Enabled: enabled, Level: logx.Debug, KeepDays: 7})
+	l, err := logx.Open(logx.Options{Dir: dir, Level: lv, KeepDays: 7})
 	if err != nil {
 		t.Fatalf("打开日志: %v", err)
 	}
 	t.Cleanup(func() { _ = l.Close() })
-	m := logx.NewManager(l, logx.ManagerOptions{Dir: dir, Enabled: enabled, Level: logx.Debug, KeepDays: 7})
+	m := logx.NewManager(l, logx.ManagerOptions{Dir: dir, Level: lv, KeepDays: 7})
 	return m, dir
 }
 
@@ -43,7 +43,7 @@ func readLog(t *testing.T, dir string) string {
 // TestRecoverMWPersistsPanic 钉住这条：处理请求时 panic，堆栈必须落盘，
 // 且上下文里的凭据类查询参数要打码、客户端地址不带端口。
 func TestRecoverMWPersistsPanic(t *testing.T) {
-	m, dir := newTestLogs(t, true)
+	m, dir := newTestLogs(t, logx.Debug)
 	s := &Server{logs: m, logger: log.New(io.Discard, "", 0)}
 
 	h := s.recoverMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,15 +81,16 @@ func TestRecoverMWPersistsPanic(t *testing.T) {
 // TestObserveRequestRecords5xx 钉住这条：服务端自己回 5xx 也要落盘，
 // 而 2xx 不进日志（日志页不是访问流水）。
 func TestObserveRequestRecords5xx(t *testing.T) {
-	m, dir := newTestLogs(t, true)
+	m, dir := newTestLogs(t, logx.Debug)
 	s := &Server{logs: m, logger: log.New(io.Discard, "", 0)}
 
 	ok := s.recoverMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	ok.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://host/api/status", nil))
-	if text := readLog(t, dir); strings.Contains(text, "/api/status") {
-		t.Fatalf("2xx 不该进日志：\n%s", text)
+	// 2xx 不进日志，连文件都不该被创建：日志不是访问流水。
+	if files, _ := filepath.Glob(filepath.Join(dir, "unionstudio-*.jsonl")); len(files) != 0 {
+		t.Fatalf("2xx 不该产生日志文件：%v", files)
 	}
 
 	bad := s.recoverMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -103,21 +104,22 @@ func TestObserveRequestRecords5xx(t *testing.T) {
 	}
 }
 
-// TestPanicPersistsWhenLoggingOff 钉住这条：常规日志关掉之后，panic 仍然落盘。
-func TestPanicPersistsWhenLoggingOff(t *testing.T) {
-	m, dir := newTestLogs(t, false)
+// TestPanicPersistsAtErrorLevel 钉住这条：级别定在 error（默认）时，panic 照样落盘，
+// 而常规流水一条不写。
+func TestPanicPersistsAtErrorLevel(t *testing.T) {
+	m, dir := newTestLogs(t, logx.Error)
 	s := &Server{logs: m, logger: log.New(io.Discard, "", 0)}
 
 	h := s.recoverMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		panic("关掉日志也要留痕")
+		panic("只记错误也要留痕")
 	}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://host/api/x", nil))
 
 	text := readLog(t, dir)
-	if !strings.Contains(text, "关掉日志也要留痕") {
-		t.Fatalf("关闭常规日志后 panic 仍应落盘：\n%s", text)
+	if !strings.Contains(text, "只记错误也要留痕") {
+		t.Fatalf("error 级别下 panic 仍应落盘：\n%s", text)
 	}
 	if strings.Contains(text, `"level":"info"`) {
-		t.Fatalf("关闭常规日志后不该有 info 记录：\n%s", text)
+		t.Fatalf("error 级别下不该有 info 记录：\n%s", text)
 	}
 }
