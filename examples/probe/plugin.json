@@ -1,0 +1,13 @@
+{
+  "id": "probe",
+  "name": "探针",
+  "version": "1.0.0",
+  "description": "一次性插件示例：每次调用起一个进程，用来验证握手、能力门禁与三个目录的注入。",
+  "kind": "oneshot",
+  "container": "hub",
+  "entry": "probe.exe",
+  "timeout_sec": 30,
+  "protocol": 1,
+  "capabilities": ["echo", "probe.write", "probe.selfdisable", "plugin.admin"],
+  "license": { "required": false }
+}

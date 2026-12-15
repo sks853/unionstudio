@@ -40,6 +40,9 @@ func run() error {
 		return err
 	}
 	mf, err := loadManifest(unitDir)
+	if err != nil {
+		return err
+	}
 	if mf.Entry != "" {
 		res := (&buildx.Runner{GoBin: *goBin, Version: mf.Version}).BuildPlugin(context.Background(), unitDir, mf)
 		if !res.OK {
