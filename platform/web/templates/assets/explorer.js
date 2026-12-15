@@ -305,6 +305,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
           if (S.destroyed) return;
           tree.textContent = '';
           tree.appendChild(el('div', 'us-ex-warn', errMsg(e)));
+          // 没走成：路径栏回到真正所在的目录，别显示一个没打开成功的路径，
+          // 否则"确定"交出的和路径栏写的对不上。
+          syncAddress();
           if (opts.onError) opts.onError(errMsg(e));
         });
     }
@@ -430,6 +433,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         if (S.destroyed) return;
         tree.textContent = '';
         tree.appendChild(el('div', 'us-ex-warn', errMsg(e)));
+        syncAddress();
         if (opts.onError) opts.onError(errMsg(e));
       });
     }
@@ -466,7 +470,17 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       return out;
     }
 
+    // 重画整棵树会把滚动位置带回顶部：展开/收起、刷新、改名都走这里，
+    // 人在树中间操作时界面会"自己跳走"。滚动位置属于界面状态，重画要接着用。
     function render() {
+      var top = tree.scrollTop;
+      paintTree();
+      tree.scrollTop = top;
+      // 树重画后高亮和路径栏都按 S.sel 重新落一遍，别让两处口径分离。
+      paintSelection();
+    }
+
+    function paintTree() {
       tree.textContent = '';
       rootsBox.textContent = '';
       rootsBox.hidden = S.pickTree || !(!S.opts.root && S.roots.length);
@@ -653,6 +667,17 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         p.then(function () {
           S.edit = null;
           var parent = e.kind === 'rename' ? dirOf(e.path) : target;
+          // 改名后路径就换了：选中项和当前目录都得跟着换，否则路径栏还指着旧名字，
+          // 确定会交出一个已经不存在的路径。
+          if (e.kind === 'rename') {
+            var np = joinPath(parent, name);
+            S.sel = S.sel.map(function (x) { return x === e.path ? np : x; });
+            if (S.anchor === e.path) S.anchor = np;
+            if (S.cur === e.path) {
+              S.cur = np;
+              S.parent = parent;
+            }
+          }
           return reloadDir(parent).then(function () {
             if (opts.onChange) opts.onChange();
           });
@@ -705,9 +730,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       var only = S.sel.length === 1 ? node(S.sel[0]).entry : null;
       // 选文件模式下点到文件夹：它不是结果，确定不给按。
       var folderOnly = !!(S.pickMode && only && S.opts.needFile && only.dir);
+      // 选文件模式下没有选中项就等于没东西可交（当前目录是文件夹，本来也不能选），
+      // 确定不该亮着让人按了才发现不行。
+      var noFile = !!(S.pickMode && S.opts.needFile && !S.sel.length);
       hint.textContent = '';
       if (ok) {
-        ok.disabled = folderOnly || (S.pickMode && !S.sel.length && !(S.opts.select !== 'file' && S.cur));
+        ok.disabled = folderOnly || noFile || (S.pickMode && !S.sel.length && !(S.opts.select !== 'file' && S.cur));
       }
     }
 
@@ -737,6 +765,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       // 只改高亮，不重画整棵树：重画会把行元素换掉，双击的第二下就落空，
       // 用户感觉"双击文件夹没反应"。
       paintSelection();
+      // 方向键走到视口外时把选中行带进来，否则"选中了却看不见"。
+      var rowEl = tree.querySelector('[data-path="' + cssEsc(path) + '"]');
+      if (rowEl) rowEl.scrollIntoView({ block: 'nearest' });
       if (opts.onSelect) opts.onSelect(S.sel.slice(), entry);
     }
 
@@ -778,6 +809,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       if (!n.entry || !n.entry.dir) return;
       n.open = !n.open;
       if (n.open && !n.loaded) loadKids(path);
+      // 收起时焦点不能留在一个已经看不见的子项上：路径栏会指着一个树里没有的东西，
+      // 确定还会把它交出去。跟设计器的做法一致，焦点落到被收起的目录自己身上。
+      if (!n.open && S.sel.some(function (p) { return p !== path && p.indexOf(path.replace(/[\\/]+$/, '') + sepOf(path)) === 0; })) {
+        S.sel = [path];
+        S.anchor = path;
+      }
       render();
     }
 
@@ -1032,6 +1069,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       // 刷新不是换目录：当前选中项还在这个目录里就该留着，
       // 否则路径栏会退回上一次双击的目录，看着像被"跳回"了。
       var keep = S.sel.slice();
+      // 刷新不该动视口：记下当前滚动位置，重新加载后放回去。
+      var viewTop = tree.scrollTop;
       var job;
       if (S.pickTree) {
         if (S.cur) {
@@ -1048,7 +1087,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         S.sel = still;
         S.anchor = still.length ? still[still.length - 1] : null;
         paintSelection();
+        tree.scrollTop = viewTop;
       });
+    });
+    go.addEventListener('mousedown', function (ev) {
+      // 点「转到」时别让路径栏先失焦：失焦会把手打的路径撤回，转到就转了个旧地址。
+      ev.preventDefault();
     });
     go.addEventListener('click', function () {
       hideTips();
@@ -1061,7 +1105,12 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       updateTips();
     });
     pathIn.addEventListener('blur', function () {
-      setTimeout(hideTips, 120);
+      setTimeout(function () {
+        hideTips();
+        // 手打了一串路径却没回车、也没点「转到」就离开了：这串字没生效，
+        // 路径栏要退回实际焦点，不能摆着一个"看着像地址"的假路径。
+        if (!S.destroyed && document.activeElement !== pathIn) syncAddress();
+      }, 120);
     });
     pathIn.addEventListener('input', function () {
       tipMuted = false;
@@ -1145,6 +1194,11 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         S.anchor = keep.length ? keep[keep.length - 1] : null;
         paintSelection();
         paintHint();
+        // 重挂后树是逐级展开的：选中项可能在视口外，带进来看一眼。
+        if (keep.length) {
+          var r = tree.querySelector('[data-path="' + cssEsc(keep[keep.length - 1]) + '"]');
+          if (r) r.scrollIntoView({ block: 'nearest' });
+        }
         return keep.length;
       },
       navigate: navigate,
