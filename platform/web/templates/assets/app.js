@@ -1116,7 +1116,7 @@
       act.appendChild(actionBtn(p.enabled ? t('plugins.act.disable') : t('plugins.act.enable'), 'toggle', p.id, {
         disabled: !!p.protected
       }));
-      act.appendChild(actionBtn(t('plugins.act.remove'), 'remove', p.id, {
+      act.appendChild(actionBtn(t('plugins.act.uninstall'), 'remove', p.id, {
         danger: true,
         disabled: !!p.protected
       }));
@@ -1255,6 +1255,8 @@
             body: JSON.stringify({ enabled: !p.enabled })
           });
         } else if (act === 'remove') {
+          // 卸载会删掉插件目录和已保存的参数，不可撤销：先问一句再动手。
+          if (!window.confirm(t('plugins.uninstall_confirm', { name: p.name || id }))) return;
           await api('/api/plugins/' + encodeURIComponent(id), { method: 'DELETE' });
         }
         hideError();
