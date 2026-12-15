@@ -161,7 +161,10 @@
       u.filter.onchange = function () {
         var i = u.filter.value;
         st.ext = i === '' ? '' : ((opts.filters[+i].ext || []).join(','));
-        mountExplorer(opts.start || '');
+        // 只换过滤条件：人还站在刚才那个目录里，选中项也一并留着。
+        var here = (ex && ex.path && ex.path()) || st.opts.start || '';
+        var keep = (ex && ex.selection) ? ex.selection().map(function (e) { return e.path; }) : [];
+        mountExplorer(here, keep);
       };
     } else {
       u.filter.hidden = true;
@@ -179,7 +182,7 @@
     return p;
   }
 
-  function mountExplorer(start) {
+  function mountExplorer(start, keepSel) {
     var u = ui();
     if (ex) { ex.destroy(); ex = null; }
     u.body.textContent = '';
@@ -223,6 +226,17 @@
         }
       }
     });
+
+    // 重挂后把旧选中项捡回来：树是异步逐级展开的，等它挂稳再选。
+    if (keepSel && keepSel.length) {
+      var mine = ex;
+      [260, 700, 1400].forEach(function (ms) {
+        setTimeout(function () {
+          if (ex !== mine || !ex) return;
+          ex.reselect(keepSel);
+        }, ms);
+      });
+    }
   }
 
   function close(result) {

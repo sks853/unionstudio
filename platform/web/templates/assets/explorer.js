@@ -1120,6 +1120,17 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     return {
       reload: function () { return load(S.cur || start); },
+      // 当前所在目录：换过滤条件这类"重挂"要回到这里，而不是回到起点。
+      path: function () { return S.cur; },
+      // 重挂之后把还在列表里的旧选中项捡回来：只换过滤条件，选择不该被抹掉。
+      reselect: function (paths) {
+        var keep = (paths || []).filter(function (p) { var n = node(p); return n && n.entry; });
+        S.sel = keep;
+        S.anchor = keep.length ? keep[keep.length - 1] : null;
+        paintSelection();
+        paintHint();
+        return keep.length;
+      },
       navigate: navigate,
       selection: function () { return S.sel.map(function (p) { return node(p).entry; }); },
       setWritable: function (v) { S.opts.writable = !!v; },
