@@ -15,10 +15,10 @@
   "admin_listen": "127.0.0.1:8081",
   "shared_dir": "D:\\workspace\\HDM\\code\\go\\.unionstudio",
   "log": {
-    "enabled": false,
     "dir": "logs",
     "max_size_mb": 0,
-    "keep_days": 7
+    "keep_days": 7,
+    "level": "error"
   },
   "download": {
     "dir": "downloads",
@@ -51,10 +51,12 @@
 
 | 字段 | 类型 | 默认值 | 取值范围与说明 |
 | --- | --- | --- | --- |
-| `enabled` | bool | `false` | 是否落盘日志；关闭时只写标准输出 |
-| `dir` | string | `logs` | 相对实例根目录；开启日志时不能为空 |
+| `level` | string | `error` | 最低记录级别：`debug` / `info` / `warn` / `error`，只记这一级及以上；`error` 及以上永远落盘，写错一个词按 `error` 处理 |
+| `dir` | string | `logs` | 相对实例根目录；不能为空 |
 | `max_size_mb` | number | `0` | 单个日志文件上限，0..1024；0 表示不限制 |
 | `keep_days` | number | `7` | 保留天数，0..3650；0 表示不清理 |
+
+这里没有"总开关"：日志按级别记录，`error` 及以上一律落盘，因此也不存在"关掉日志"的配置项。
 
 ## 5. `download` 字段
 
@@ -98,7 +100,7 @@
 ## 9. 校验规则汇总
 
 - `admin_listen` 必须是可解析的 `host:port`，端口 1..65535。
-- 开启日志时 `log.dir` 不能为空；`max_size_mb` 0..1024；`keep_days` 0..3650。
+- `log.dir` 不能为空；`level` 只能是 `debug`/`info`/`warn`/`error`；`max_size_mb` 0..1024；`keep_days` 0..3650。
 - `download.dir` 不能为空；`parallel` 0..16。
 - `shared_dir` 不能为空。
 - `update.feed_url` 非 https 时必须显式打开 `allow_insecure`；`check_interval_hours` 1..168。

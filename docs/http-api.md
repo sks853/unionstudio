@@ -31,7 +31,7 @@
 
 ### `GET /api/status`
 
-返回平台状态快照：`name`、`version`、`commit`、`built`、`uptime_sec`、`config_path`、`instance_root`、`shared_dir`、`admin_listen`、`modules`、`plugins`（`total` / `enabled` / `protected` / `failed` / `root`）、`downloads`（`total` / `running` / `done` / `failed` / `root`）、`protected`（`count` / `rejected`）、`warning`。
+返回平台状态快照：`name`、`version`、`commit`、`built`、`uptime_sec`、`config_path`、`instance_root`、`shared_dir`、`admin_listen`、`log_root`（日志目录绝对路径）、`log_level`（当前记录级别）、`modules`、`plugins`（`total` / `enabled` / `protected` / `failed` / `root`）、`downloads`（`total` / `running` / `done` / `failed` / `root`）、`protected`（`count` / `rejected`）、`warning`。
 
 ### `GET /api/events`（SSE）
 

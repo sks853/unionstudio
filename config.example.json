@@ -1,12 +1,11 @@
 {
-  "listen": "127.0.0.1:8080",
   "admin_listen": "127.0.0.1:8081",
   "shared_dir": "D:\\workspace\\HDM\\code\\go\\.unionstudio",
   "log": {
-    "enabled": false,
     "dir": "logs",
     "max_size_mb": 0,
-    "keep_days": 7
+    "keep_days": 7,
+    "level": "error"
   },
   "download": {
     "dir": "downloads",
