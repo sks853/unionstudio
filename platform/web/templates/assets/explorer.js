@@ -398,6 +398,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     function loadPick(path) {
       var raw = String(path || '').trim();
+      var prevCur = S.cur;
       if (raw) S.homed = true;
       if (!raw) {
         return ensureDrives().then(function () {
@@ -428,7 +429,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         // 换目录就把选择交回当前位置：文件模式下清空，目录模式下选当前目录。
         S.sel = S.opts.select === 'dir' ? [S.cur] : [];
         render();
-        scrollCur();
+        // 只是重新载入同一个目录（刷新、过滤条件重挂）就别挪视口：
+        // 真换了目录才把当前位置带到眼前。
+        if (S.cur !== prevCur) scrollCur();
       }).catch(function (e) {
         if (S.destroyed) return;
         tree.textContent = '';
@@ -1177,7 +1180,14 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     var start = opts.start || opts.home || opts.root || '';
     if (opts.root && start === '') start = opts.root;
-    load(start);
+    var first = load(start);
+    // 重挂（例如只换了扩展名过滤）时把原来的滚动位置放回去：
+    // 人还站在原地，界面不该自己滑到别处。
+    if (opts.scrollTop) {
+      Promise.resolve(first).then(function () {
+        if (!S.destroyed) tree.scrollTop = opts.scrollTop;
+      });
+    }
     // 打开就能用方向键走树：焦点先给面板本身，别停在页面别处。
     setTimeout(function () {
       try { host.focus({ preventScroll: true }); } catch (_) { /* 老浏览器忽略 */ }
@@ -1187,6 +1197,8 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       reload: function () { return load(S.cur || start); },
       // 当前所在目录：换过滤条件这类"重挂"要回到这里，而不是回到起点。
       path: function () { return S.cur; },
+      // 当前滚动位置：重挂前后要接上，否则树会滑回目录所在的那一段。
+      view: function () { return tree.scrollTop; },
       // 重挂之后把还在列表里的旧选中项捡回来：只换过滤条件，选择不该被抹掉。
       reselect: function (paths) {
         var keep = (paths || []).filter(function (p) { var n = node(p); return n && n.entry; });

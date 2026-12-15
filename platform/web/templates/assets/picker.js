@@ -161,10 +161,11 @@
       u.filter.onchange = function () {
         var i = u.filter.value;
         st.ext = i === '' ? '' : ((opts.filters[+i].ext || []).join(','));
-        // 只换过滤条件：人还站在刚才那个目录里，选中项也一并留着。
+        // 只换过滤条件：人还站在刚才那个目录里，选中项和滚动位置也一并留着。
         var here = (ex && ex.path && ex.path()) || st.opts.start || '';
+        var top = (ex && ex.view) ? ex.view() : 0;
         var keep = (ex && ex.selection) ? ex.selection().map(function (e) { return e.path; }) : [];
-        mountExplorer(here, keep);
+        mountExplorer(here, keep, top);
       };
     } else {
       u.filter.hidden = true;
@@ -187,7 +188,7 @@
     return p;
   }
 
-  function mountExplorer(start, keepSel) {
+  function mountExplorer(start, keepSel, scrollTop) {
     var u = ui();
     if (ex) { ex.destroy(); ex = null; }
     u.body.textContent = '';
@@ -204,6 +205,7 @@
       // 标题与关闭在弹层头上，树不要再画一条同名标题。
       head: false,
       start: start || '',
+      scrollTop: scrollTop || 0,
       // 「主目录」按钮的去处：调用方指定了（已打开的工程、产品根）就按它的，
       // 没指定就留给树自己回落到服务端给的 home。
       home: st.opts.home || '',
