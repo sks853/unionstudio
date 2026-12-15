@@ -173,7 +173,12 @@
     box.hidden = false;
     keyHandler = function (ev) {
       if (!st) return;
-      if (ev.key === 'Escape') { ev.preventDefault(); close(null); }
+      if (ev.key === 'Escape') {
+        // 焦点在地址栏里时，Esc 交给地址栏自己撤回手打的那串路径，弹层不动。
+        if (ev.target && ev.target.classList && ev.target.classList.contains('us-ex-path')) return;
+        ev.preventDefault();
+        close(null);
+      }
     };
     document.addEventListener('keydown', keyHandler, true);
 
@@ -191,6 +196,8 @@
       mode: 'pick',
       // 选择器不锁范围：它本来就要能挑到别的磁盘。
       select: st.opts.mode === 'dir' ? 'dir' : 'any',
+      // 选文件模式下树里也能点目录看内容，但目录本身不能当结果，底栏要说明白。
+      needFile: st.opts.mode === 'file',
       multiple: !!st.opts.multiple,
       writable: false,
       addressBar: true,

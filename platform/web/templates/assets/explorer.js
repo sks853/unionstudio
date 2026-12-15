@@ -703,7 +703,11 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     // "要哪一个"；不加这句，两个状态各说一半，用户分不清以哪个为准。
     function paintHint() {
       var cur = node(S.cur).entry;
-      if (S.pickMode && S.sel.length) {
+      var only = S.sel.length === 1 ? node(S.sel[0]).entry : null;
+      if (S.pickMode && only && S.opts.needFile && only.dir) {
+        // 选文件模式下点到文件夹：说清楚不能拿它当结果，别让底栏答应下来。
+        hint.textContent = T('picker.need_file', '这是文件夹，双击进去再选文件');
+      } else if (S.pickMode && S.sel.length) {
         hint.textContent = T('explorer.ok.pick', '确定将选择') + ' ' +
           (S.sel.length === 1 ? baseName(S.sel[0]) : S.sel.length + ' ' + T('explorer.items', '项'));
       } else if (S.pickMode && S.opts.select !== 'file' && S.cur) {
@@ -1090,7 +1094,9 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
         ev.preventDefault();
         tipMuted = true;
         hideTips();
-        pathIn.value = S.cur;
+        // Esc 只撤回手打的那串字：路径栏回到"当前焦点"，与单击选中一致。
+        pathIn.value = S.sel.length ? S.sel[S.sel.length - 1] : (S.cur || '');
+        ev.stopPropagation();
         return;
       }
       ev.stopPropagation();
