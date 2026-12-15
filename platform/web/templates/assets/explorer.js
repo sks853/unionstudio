@@ -1029,15 +1029,26 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
     refresh.addEventListener('click', function () {
       hideTips();
       tipCache = Object.create(null);
+      // 刷新不是换目录：当前选中项还在这个目录里就该留着，
+      // 否则路径栏会退回上一次双击的目录，看着像被"跳回"了。
+      var keep = S.sel.slice();
+      var job;
       if (S.pickTree) {
         if (S.cur) {
           var n = node(S.cur);
           n.loaded = false;
           n.loading = false;
         }
-        return loadPick(S.cur);
+        job = loadPick(S.cur);
+      } else {
+        job = reloadDir(S.cur);
       }
-      return reloadDir(S.cur);
+      return Promise.resolve(job).then(function () {
+        var still = keep.filter(function (p) { var x = node(p); return x && x.entry; });
+        S.sel = still;
+        S.anchor = still.length ? still[still.length - 1] : null;
+        paintSelection();
+      });
     });
     go.addEventListener('click', function () {
       hideTips();
