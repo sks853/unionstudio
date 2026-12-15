@@ -983,12 +983,14 @@
       errorBox.textContent = '';
     }
 
+    // 只回报状态徽章要用的 cls/main：错误与离线的具体原因由卡片自己的 .perr 行渲染，
+    // 这里不再带一份没人读的副文案。
     function statusOf(p) {
-      if (p.error) return { cls: 'err', main: t('plugins.st.unloaded'), sub: p.error };
-      if (!p.loaded) return { cls: '', main: t('plugins.st.unloaded'), sub: p.offline_msg || '' };
-      if (p.offline) return { cls: '', main: t('plugins.st.offline'), sub: p.offline_msg || '' };
-      if (!p.enabled) return { cls: '', main: t('plugins.st.disabled'), sub: '' };
-      return { cls: '', main: t('plugins.st.loaded'), sub: '' };
+      if (p.error) return { cls: 'err', main: t('plugins.st.unloaded') };
+      if (!p.loaded) return { cls: '', main: t('plugins.st.unloaded') };
+      if (p.offline) return { cls: '', main: t('plugins.st.offline') };
+      if (!p.enabled) return { cls: '', main: t('plugins.st.disabled') };
+      return { cls: '', main: t('plugins.st.loaded') };
     }
 
     function kindLabel(kind) {

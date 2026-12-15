@@ -192,9 +192,10 @@ func ApplyDefaults(c *Config) {
 	if c.Log.Dir == "" {
 		c.Log.Dir = "logs"
 	}
-	// 级别归一：空串回落 info，其余转小写，避免大小写或首尾空格把校验卡住。
+	// 级别归一：空串回落 error（与 Default、logx.ParseLevel、settings.levelOf 同一口径），
+	// 其余转小写，避免大小写或首尾空格把校验卡住。缺级别的老配置宁可少记流水，不可漏掉出错。
 	if lv := strings.TrimSpace(c.Log.Level); lv == "" {
-		c.Log.Level = "info"
+		c.Log.Level = "error"
 	} else {
 		c.Log.Level = strings.ToLower(lv)
 	}
