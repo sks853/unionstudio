@@ -2,9 +2,11 @@
 //
 // 它自己不存任务、不写盘：入队、进度、取消全部走宿主方法 download.*，
 // 所以控制台的下载浮层能看到同一批任务（来源标为「插件」）。
+// 插件没有自己的 main：入口由 UnionStudioDesigner 生成，这里只写五个时态与 Handle。
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -25,14 +27,32 @@ import (
 //go:embed page.html
 var pageHTML string
 
-// hostRef 在 sdk 交来 Host 后立刻存下：HTTP 请求处理要靠它回调宿主。
+// hostRef 在 Create 拿到 Host 后存下：HTTP 请求处理要靠它回调宿主。
 var hostRef atomic.Pointer[sdk.Host]
 
-func main() {
+// impl 是插件的全部实现；没用到的时态由 sdk.Base 兜底。
+type impl struct {
+	sdk.Base
+	srv *http.Server
+}
+
+// Describe 回答平台内置的「说明」请求。
+func (im *impl) Describe() plugin.Response {
+	return plugin.Response{OK: true, Name: "HTTP 下载", Version: "1.0.0",
+		Capabilities: []string{"download"}}
+}
+
+// Create 在握手完成后拿到宿主通道：页面请求靠它回调平台。
+func (im *impl) Create(host *sdk.Host) error {
+	hostRef.Store(host)
+	return nil
+}
+
+// Start 在平台注入的端口上起监听：端口只能来自平台，插件不能自选。
+func (im *impl) Start(host *sdk.Host) error {
 	port := os.Getenv(plugin.PortEnv("http"))
 	if port == "" {
-		fmt.Fprintln(os.Stderr, "未注入端口 "+plugin.PortEnv("http")+"：插件只能由平台启动")
-		os.Exit(1)
+		return fmt.Errorf("未注入端口 %s：插件只能由平台启动", plugin.PortEnv("http"))
 	}
 
 	mux := http.NewServeMux()
@@ -41,26 +61,35 @@ func main() {
 	mux.HandleFunc("POST /api/jobs", enqueueJob)
 	mux.HandleFunc("POST /api/jobs/{id}/cancel", cancelJob)
 
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "监听失败: "+err.Error())
-		os.Exit(1)
+		return fmt.Errorf("监听失败: %w", err)
 	}
-	go func() { _ = srv.Serve(ln) }()
-
-	sdk.ServeService(func(req plugin.Request, host *sdk.Host) plugin.Response {
-		hostRef.Store(host)
-		switch req.Op {
-		case "describe":
-			return plugin.Response{OK: true, Name: "HTTP 下载", Version: "1.0.0",
-				Capabilities: []string{"download"}}
-		}
-		return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
-	})
+	im.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = im.srv.Serve(ln) }()
+	return nil
 }
 
-// host 取宿主通道；平台拉起后探测会先到，页面请求一般不用等。
+// Stop 停止接新请求，给在途请求 3 秒收尾。
+func (im *impl) Stop(host *sdk.Host) error {
+	if im.srv == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	return im.srv.Shutdown(ctx)
+}
+
+// Handle 是响应回调。
+func (im *impl) Handle(req plugin.Request, host *sdk.Host) plugin.Response {
+	switch req.Op {
+	case "describe":
+		return im.Describe()
+	}
+	return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
+}
+
+// host 取宿主通道；平台拉起后 Create 就会存下，页面请求一般不用等。
 func host() (*sdk.Host, error) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
