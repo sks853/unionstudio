@@ -751,7 +751,16 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
       for (var i = 0; i < rows.length; i++) {
         rows[i].classList.toggle('on', S.sel.indexOf(rows[i].dataset.path) >= 0);
       }
+      syncAddress();
       paintHint();
+    }
+
+    // 路径栏 = 现在的焦点：单击选中哪一项，路径栏就显示哪一项；没有选中时
+    // 回落到当前目录。否则"路径栏说 run、底栏说 config"两套口径，用户没法判断
+    // 点确定到底交出去什么。
+    function syncAddress() {
+      var v = S.sel.length ? S.sel[S.sel.length - 1] : S.cur;
+      if (v && pathIn.value !== v) pathIn.value = v;
     }
 
     // ---------- 打开 / 展开 ----------
