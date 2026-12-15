@@ -699,30 +699,15 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     // ---------- 选择 ----------
 
-    // 底栏只讲一件事：点「确定」会返回什么。路径栏表示"现在在哪"，选择表示
-    // "要哪一个"；不加这句，两个状态各说一半，用户分不清以哪个为准。
+    // 底栏不常驻解释：选中行、路径栏已经说明"要哪一个 / 现在在哪"，人会用。
+    // 这里只决定「确定」能不能按；提示行留给出错时的临时消息（say）。
     function paintHint() {
-      var cur = node(S.cur).entry;
       var only = S.sel.length === 1 ? node(S.sel[0]).entry : null;
-      // 选文件模式下点到文件夹：它不是结果，底栏不答应，确定也不给按。
-      // 不写常驻提示——双击进目录是通例，反复解释只会占着底栏。
+      // 选文件模式下点到文件夹：它不是结果，确定不给按。
       var folderOnly = !!(S.pickMode && only && S.opts.needFile && only.dir);
-      if (folderOnly) {
-        hint.textContent = '';
-      } else if (S.pickMode && S.sel.length) {
-        hint.textContent = T('explorer.ok.pick', '确定将选择') + ' ' +
-          (S.sel.length === 1 ? baseName(S.sel[0]) : S.sel.length + ' ' + T('explorer.items', '项'));
-      } else if (S.pickMode && S.opts.select !== 'file' && S.cur) {
-        hint.textContent = T('explorer.ok.cur', '未选择 · 确定取当前目录');
-      } else if (S.sel.length) {
-        hint.textContent = T('explorer.selected', '已选') + ' ' + S.sel.length +
-          (S.sel.length === 1 ? ' · ' + baseName(S.sel[0]) : '');
-      } else {
-        hint.textContent = cur ? T('explorer.hint.none', '未选择') : '';
-      }
+      hint.textContent = '';
       if (ok) {
         ok.disabled = folderOnly || (S.pickMode && !S.sel.length && !(S.opts.select !== 'file' && S.cur));
-        ok.title = folderOnly ? T('picker.need_file', '这是文件夹，双击进去再选文件') : '';
       }
     }
 
