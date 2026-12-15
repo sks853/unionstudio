@@ -41,7 +41,7 @@ func run() error {
 	}
 	mf, err := loadManifest(unitDir)
 	if mf.Entry != "" {
-		res := (&buildx.Runner{GoBin: *goBin, Version: mf.Version}).Build(context.Background(), unitDir, mf.Entry)
+		res := (&buildx.Runner{GoBin: *goBin, Version: mf.Version}).BuildPlugin(context.Background(), unitDir, mf)
 		if !res.OK {
 			return fmt.Errorf("编译失败（%d ms）:\n%s", res.MS, res.Output)
 		}

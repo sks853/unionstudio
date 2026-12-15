@@ -43,8 +43,47 @@ type Runner struct {
 	Version string
 }
 
-// Build 在单元目录里编译入口文件。产出直接落在单元目录下（与清单 entry 对齐）。
+// EntryFile 是构建时注入的进程入口文件名。它只以 overlay 形式参加编译，
+// 不落工程目录：插件没有自己的 main，入口由构建器维护。
+const EntryFile = "usentry_gen.go"
+
+// entryHeader 是注入入口的头部说明。
+const entryHeader = `// 由 UnionStudio 构建器注入，每次构建都会重写：不要手改，也不要另写 main。
+// 入口只做一件事：把插件挂到运行时上，握手、心跳、生命周期调度都在 SDK 里。
+package main
+
+import "unionstudio/platform/plugin/sdk"
+
+func main() {
+	sdk.Run%s(&impl{})
+}
+`
+
+// EntrySource 返回某个形态的入口源码：一次性插件用 Run，常驻插件用 RunService。
+func EntrySource(kind string) string {
+	call := ""
+	if kind == plugin.KindService {
+		call = "Service"
+	}
+	return fmt.Sprintf(entryHeader, call)
+}
+
+// Build 在单元目录里编译 entry。产出直接落在单元目录下（与清单 entry 对齐）。
 func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
+	return r.build(ctx, unitDir, entry, "")
+}
+
+// BuildPlugin 按清单编译：入口源码由构建器注入，工程里不需要、也不该有 main.
+func (r *Runner) BuildPlugin(ctx context.Context, unitDir string, mf *plugin.Manifest) Result {
+	if mf == nil {
+		return Result{Error: "缺少插件清单"}
+	}
+	return r.build(ctx, unitDir, mf.Entry, mf.Kind)
+}
+
+// build 的 kind 非空时走 overlay 注入：入口只存在于临时文件里，编译完即删，
+// 工程目录不会多出一个 main.go，作者也就没机会去改它。
+func (r *Runner) build(ctx context.Context, unitDir, entry, kind string) Result {
 	start := time.Now()
 	goBin := r.GoBin
 	if goBin == "" {
@@ -59,7 +98,17 @@ func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
 	if v := strings.TrimSpace(r.Version); v != "" {
 		ldflags += " -X main.version=" + v
 	}
-	cmd := exec.CommandContext(cctx, goBin, "build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", entry, ".")
+	args := []string{"build", "-trimpath", "-buildvcs=false", "-ldflags", ldflags, "-o", entry}
+	if kind != "" {
+		overlay, cleanup, err := writeOverlay(unitDir, EntrySource(kind))
+		if err != nil {
+			return Result{Error: "注入入口失败: " + err.Error()}
+		}
+		defer cleanup()
+		args = append(args, "-overlay", overlay)
+	}
+	args = append(args, ".")
+	cmd := exec.CommandContext(cctx, goBin, args...)
 	cmd.Dir = unitDir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=mod")
 	var buf bytes.Buffer
@@ -80,6 +129,61 @@ func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
 	}
 	res.Exe = filepath.Join(unitDir, entry)
 	return res
+}
+
+// writeOverlay 把入口源码写成 go build 的 overlay：虚拟路径就是工程里的
+// EntryFile，真实内容放在工程 .designer 下的临时文件，编译一结束立刻删掉。
+// 这样入口全程不进入源码树，工程目录里不会多出一个能被改的 main。
+func writeOverlay(unitDir, src string) (string, func(), error) {
+	noop := func() {}
+	dir := filepath.Join(unitDir, ".designer", "build")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", noop, err
+	}
+	srcFile, err := os.CreateTemp(dir, "entry-*.go")
+	if err != nil {
+		return "", noop, err
+	}
+	srcPath := srcFile.Name()
+	if _, err := srcFile.WriteString(src); err != nil {
+		_ = srcFile.Close()
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	if err := srcFile.Close(); err != nil {
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	raw, err := json.Marshal(map[string]any{"Replace": map[string]string{
+		filepath.Join(unitDir, EntryFile): srcPath,
+	}})
+	if err != nil {
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	cfgFile, err := os.CreateTemp(dir, "overlay-*.json")
+	if err != nil {
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	cfgPath := cfgFile.Name()
+	if _, err := cfgFile.Write(raw); err != nil {
+		_ = cfgFile.Close()
+		_ = os.Remove(cfgPath)
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	if err := cfgFile.Close(); err != nil {
+		_ = os.Remove(cfgPath)
+		_ = os.Remove(srcPath)
+		return "", noop, err
+	}
+	return cfgPath, func() {
+		_ = os.Remove(cfgPath)
+		_ = os.Remove(srcPath)
+		_ = os.Remove(dir)               // 只在自己空掉时才成功，非空就留着
+		_ = os.Remove(filepath.Dir(dir)) // .designer 空了也别留在工程里
+	}, nil
 }
 
 // friendlyBuildError 把工具链的原始报错换成能直接行动的话。
