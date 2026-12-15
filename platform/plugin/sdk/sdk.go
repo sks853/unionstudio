@@ -38,30 +38,48 @@ type Plugin interface {
 	Handle(req plugin.Request, host *Host) plugin.Response
 }
 
+// Lifecycle 是插件的五个时态。SDK 按 create → start →（运行）→ stop → destroy
+// 的顺序调用；heartbeat 在运行期间按间隔调用，用来上报负载。
+//
+// 插件作者通常嵌入 Base，只覆盖自己关心的那几个。
+type Lifecycle interface {
+	// Create 是进程被平台拉起、握手完成后的第一件事：读配置、建连、准备资源。
+	Create(host *Host) error
+	// Start 是开始对外服务：常驻形态在这里起监听，一次性形态通常留空。
+	Start(host *Host) error
+	// Stop 是平台要求停下：停止接新请求，等在途的收尾。
+	Stop(host *Host) error
+	// Destroy 是进程退出前的最后一步：释放句柄、落盘未写的状态。
+	Destroy(host *Host) error
+	// Heartbeat 返回这一刻的负载，由 SDK 按间隔上报给平台。
+	Heartbeat() Status
+}
+
+// Base 是五个时态的空实现：嵌进插件结构体，只写用得上的回调。
+type Base struct{}
+
+func (Base) Create(*Host) error  { return nil }
+func (Base) Start(*Host) error   { return nil }
+func (Base) Stop(*Host) error    { return nil }
+func (Base) Destroy(*Host) error { return nil }
+
+// Heartbeat 默认用包级计数器：插件在连接开合时调用 ConnOpened / ConnClosed。
+func (Base) Heartbeat() Status {
+	return Status{
+		Connections: atomic.LoadInt64(&connCount),
+		Jobs:        int(atomic.LoadInt64(&jobCount)),
+	}
+}
+
 // Describer 可选：实现后由 SDK 直接应答 describe，作者不必在 Handle 里分支。
 type Describer interface {
 	Describe() plugin.Response
-}
-
-// Starter 可选：进程（一次性或常驻）起来、握手完成后调用一次。
-type Starter interface {
-	Start(host *Host) error
-}
-
-// Stopper 可选：平台要求停止（stdin 关闭）或出错退出前调用一次，用来收尾。
-type Stopper interface {
-	Stop(host *Host) error
 }
 
 // Status 是常驻插件上报给平台的状态：连接数与在跑的作业数。
 type Status struct {
 	Connections int64 `json:"connections"`
 	Jobs        int   `json:"jobs"`
-}
-
-// Stater 可选：实现后心跳按 Status() 的返回值上报，取代包级计数器。
-type Stater interface {
-	Status() Status
 }
 
 // Run 是一次性插件的入口：握手 → 逐条处理请求，进程退出时调 Stop。
@@ -110,14 +128,12 @@ func ServeIO(in io.Reader, out io.Writer, h Handler, mode string) int {
 	return serveIO(in, out, runtime{handle: h}, mode)
 }
 
-// runtime 是 SDK 内部的调用面：Handler 与生命周期回调都收敛到这里，
+// runtime 是 SDK 内部的调用面：Handler 与五个时态都收敛到这里，
 // 老写法（只给一个 Handler）与接口写法（Plugin）走同一条循环。
 type runtime struct {
 	handle   Handler
 	describe func() plugin.Response
-	start    func(*Host) error
-	stop     func(*Host) error
-	status   func() Status
+	lc       Lifecycle
 }
 
 // runtimeOf 把插件接口按可选接口逐个探测出来。
@@ -126,14 +142,8 @@ func runtimeOf(p Plugin) runtime {
 	if d, ok := p.(Describer); ok {
 		rt.describe = d.Describe
 	}
-	if s, ok := p.(Starter); ok {
-		rt.start = s.Start
-	}
-	if s, ok := p.(Stopper); ok {
-		rt.stop = s.Stop
-	}
-	if s, ok := p.(Stater); ok {
-		rt.status = s.Status
+	if l, ok := p.(Lifecycle); ok {
+		rt.lc = l
 	}
 	return rt
 }
@@ -147,6 +157,14 @@ func (rt runtime) call(req plugin.Request, host *Host) plugin.Response {
 		return plugin.Response{OK: false, Error: "插件没有实现 Handle"}
 	}
 	return rt.handle(req, host)
+}
+
+// heartbeat 是心跳用的数值：插件实现了五个时态就取它的，否则用包级计数器。
+func (rt runtime) heartbeat() Status {
+	if rt.lc != nil {
+		return rt.lc.Heartbeat()
+	}
+	return Base{}.Heartbeat()
 }
 
 func serveIO(in io.Reader, out io.Writer, rt runtime, mode string) int {
@@ -185,20 +203,26 @@ func serveIO(in io.Reader, out io.Writer, rt runtime, mode string) int {
 	host := &Host{emit: emit, waiters: map[string]chan plugin.HostReply{}, done: make(chan struct{}), service: mode == plugin.KindService}
 	host.setRead(rd)
 
-	// 3. 启动回调：握手完成后、处理任何请求之前跑一次。
-	if rt.start != nil {
-		if err := rt.start(host); err != nil {
+	// 3. 五个时态的开头两步：create 准备、start 开始服务，都在接第一条请求之前。
+	if rt.lc != nil {
+		if err := rt.lc.Create(host); err != nil {
+			_ = emit(plugin.Response{OK: false, Error: "插件创建失败: " + err.Error()})
+			return 1
+		}
+		if err := rt.lc.Start(host); err != nil {
+			_ = rt.lc.Destroy(host)
 			_ = emit(plugin.Response{OK: false, Error: "插件启动失败: " + err.Error()})
 			return 1
 		}
-	}
-	// 4. 收尾回调：不论正常退出还是出错，都执行一次。
-	if rt.stop != nil {
-		defer func() { _ = rt.stop(host) }()
+		// 4. 收尾：不论正常退出还是出错，都按 stop → destroy 走一遍。
+		defer func() {
+			_ = rt.lc.Stop(host)
+			_ = rt.lc.Destroy(host)
+		}()
 	}
 
 	if mode == plugin.KindService {
-		host.startHeartbeat(rt.status)
+		host.startHeartbeat(rt.heartbeat)
 		host.dispatch(rt.call)
 		return 0
 	}

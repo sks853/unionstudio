@@ -174,23 +174,47 @@ func TestServeBadRequestFrame(t *testing.T) {
 
 // fakePlugin 是最小插件实现：Describe 由 SDK 应答，Start / Stop 记录是否被调用。
 type fakePlugin struct {
-	started bool
-	stopped bool
+	Base
+	created   bool
+	started   bool
+	stopped   bool
+	destroyed bool
+	order     []string
 }
 
 func (f *fakePlugin) Describe() plugin.Response {
 	return plugin.Response{OK: true, Name: "接口插件", Version: "1.2.3", Capabilities: []string{"echo"}}
 }
 
-func (f *fakePlugin) Start(host *Host) error { f.started = true; return nil }
+func (f *fakePlugin) Create(host *Host) error {
+	f.created = true
+	f.order = append(f.order, "create")
+	return nil
+}
 
-func (f *fakePlugin) Stop(host *Host) error { f.stopped = true; return nil }
+func (f *fakePlugin) Start(host *Host) error {
+	f.started = true
+	f.order = append(f.order, "start")
+	return nil
+}
+
+func (f *fakePlugin) Stop(host *Host) error {
+	f.stopped = true
+	f.order = append(f.order, "stop")
+	return nil
+}
+
+func (f *fakePlugin) Destroy(host *Host) error {
+	f.destroyed = true
+	f.order = append(f.order, "destroy")
+	return nil
+}
 
 func (f *fakePlugin) Handle(req plugin.Request, host *Host) plugin.Response {
 	return plugin.Response{OK: true, Data: req.Args}
 }
 
-// 入口归平台：作者只实现 Describe / Handle / Start / Stop，不写 main。
+// 入口归平台：作者只实现五个时态和 Handle，不写 main。
 func TestRunEntryOwnsMain(t *testing.T) {
 	t.Setenv(plugin.EnvMagicCookie, plugin.MagicCookie)
 	p := &fakePlugin{}
@@ -199,8 +223,11 @@ func TestRunEntryOwnsMain(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("退出码应为 0，得到 %d", code)
 	}
-	if !p.started || !p.stopped {
-		t.Fatalf("Start / Stop 应各调用一次: %+v", p)
+	if !p.created || !p.started || !p.stopped || !p.destroyed {
+		t.Fatalf("五个时态应各调用一次: %+v", p)
+	}
+	if got := strings.Join(p.order, ","); got != "create,start,stop,destroy" {
+		t.Fatalf("时态顺序应为 create→start→stop→destroy，实际 %s", got)
 	}
 	var resp plugin.Response
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
