@@ -1550,6 +1550,8 @@
     var errorBox = document.getElementById('lg-error') || document.getElementById('st-error');
     // 页面在可见时固定按这个节奏拉一次：没有人会每三秒点一次刷新。
     var AUTO_MS = 3000;
+    // 用户一旦自己选过滤级别，就不再被当前级别覆盖回去。
+    var levelTouched = false;
 
     function showError(msg) {
       if (!errorBox) return;
@@ -1635,6 +1637,11 @@
           level: data.level || (levelSel.value || '-')
         });
       }
+      // 过滤下拉默认对齐当前记录级别：级别定在 error 时还显示「调试」，
+      // 等于承诺了一份并不存在的详细流水。
+      if (!levelTouched && data.level && LOG_LEVELS.indexOf(data.level) >= 0) {
+        levelSel.value = data.level;
+      }
       // 日志页底部那块只读状态：参数的真实来源是配置，这里只映出当前生效值。
       setText('lg-root', data.dir || '-');
       setText('lg-level-now', data.level || '-');
@@ -1652,7 +1659,7 @@
       } catch (e) { showError(e.message); }
     }
 
-    levelSel.addEventListener('change', load);
+    levelSel.addEventListener('change', function () { levelTouched = true; load(); });
     fileSel.addEventListener('change', load);
     limitSel.addEventListener('change', load);
 
