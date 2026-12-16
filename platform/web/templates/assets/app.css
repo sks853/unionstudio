@@ -247,6 +247,9 @@ section > h2 {
   background: linear-gradient(180deg, var(--hl), transparent);
 }
 section > h2 .title { display: flex; align-items: center; gap: 8px; }
+/* 标题右侧的只读回显：现在的值是什么，就写什么，不是输入框。 */
+section > h2 .h2val { font-size: 11.5px; font-weight: 400; color: var(--dim); letter-spacing: 0; }
+section > h2 .h2edit { margin-left: 2px; }
 section > h2 .count {
   font-size: 10.5px; font-weight: 500; color: var(--dim); background: var(--panel2);
   border: 1px solid var(--line); border-radius: 20px; padding: 1px 8px;

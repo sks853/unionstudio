@@ -1883,6 +1883,92 @@
         } catch (e) { showError(e.message); }
       });
     });
+
+    // 标题右侧的修改入口：控制台地址这类「一改就换监听」的值在弹层里改，
+    // 页面上只回显当下的值，不摆一个可以随手敲的输入框。
+    root.querySelectorAll('[data-dialog]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var sec = btn.closest('section');
+        if (!sec) return;
+        if (btn.getAttribute('data-dialog') === 'console') {
+          openConsoleDialog(sec.getAttribute('data-sec'), sec);
+        }
+      });
+    });
+
+    function openConsoleDialog(section, secEl) {
+      var note = secEl.querySelector('.h2val');
+      var cur = note ? note.textContent.trim() : '';
+      var cut = cur.lastIndexOf(':');
+      var host = cut > 0 ? cur.slice(0, cut) : cur;
+      var port = cut > 0 ? cur.slice(cut + 1) : '';
+
+      window.US.openModal({
+        title: t('settings.edit_console'),
+        onMount: function (dlg, body, actions) {
+          var form = document.createElement('div');
+          form.className = 'formv';
+
+          function row(label, input) {
+            var box = document.createElement('div');
+            var lb = document.createElement('label');
+            lb.textContent = label;
+            box.appendChild(lb);
+            box.appendChild(input);
+            form.appendChild(box);
+          }
+
+          var hostIn = document.createElement('input');
+          hostIn.type = 'text';
+          hostIn.className = 'mono';
+          hostIn.value = host;
+          row(t('settings.console_addr'), hostIn);
+
+          var portIn = document.createElement('input');
+          portIn.type = 'number';
+          portIn.min = '1';
+          portIn.max = '65535';
+          portIn.step = '1';
+          portIn.value = port;
+          row(t('settings.console_port'), portIn);
+
+          body.appendChild(form);
+
+          var cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.className = 'ghost';
+          cancel.textContent = t('common.cancel');
+          cancel.addEventListener('click', function () { window.US.closeModal(); });
+
+          var apply = document.createElement('button');
+          apply.type = 'button';
+          apply.className = 'primary';
+          apply.textContent = t('settings.apply');
+          apply.addEventListener('click', async function () {
+            var h = hostIn.value.trim();
+            var p = parseInt(portIn.value, 10);
+            if (!h) { showError(t('settings.console_addr')); hostIn.focus(); return; }
+            if (!(p > 0 && p < 65536)) { showError(t('settings.console_port')); portIn.focus(); return; }
+            try {
+              await save(section, 'admin_listen', h + ':' + p);
+            } catch (e) { showError(e.message); return; }
+            window.US.closeModal();
+            if (note) note.textContent = h + ':' + p;
+            // 面板自己就在这条监听上：地址一变当前连接就断，直接换到新地址。
+            var shown = (h === '0.0.0.0' || h === '::' || h === '*') ? location.hostname : h;
+            var target = shown + ':' + p;
+            if (target !== location.host) {
+              setTimeout(function () {
+                location.href = location.protocol + '//' + target + location.pathname + location.search;
+              }, 600);
+            }
+          });
+
+          actions.appendChild(cancel);
+          actions.appendChild(apply);
+        }
+      });
+    }
   }
 
   // ---------- 偏好：皮肤与语言 ----------

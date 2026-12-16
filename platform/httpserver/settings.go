@@ -32,16 +32,14 @@ func (s *Server) initSettings() {
 
 func (s *Server) consoleSection() web.Section {
 	cfg := s.st.Snapshot()
+	// 地址回显在标题右侧，改它走弹层（地址 + 端口）：这一条一改就换监听，
+	// 摊成一个输入框只会让人当场把它敲成别的值。
 	return web.Section{
-		ID:       "console",
-		TitleKey: "settings.console_section",
-		Column:   0,
-		Fields: []web.Field{{
-			Key:      "admin_listen",
-			LabelKey: "settings.edit_console",
-			Kind:     web.KindText,
-			Value:    cfg.AdminListen,
-		}},
+		ID:         "console",
+		TitleKey:   "settings.console_section",
+		Column:     0,
+		Note:       cfg.AdminListen,
+		NoteDialog: "console",
 		Actions: []web.Field{
 			{LabelKey: "settings.export", URL: "/api/config/export", Method: http.MethodGet, Style: "ghost", Navigate: true},
 			{LabelKey: "settings.import", URL: "/api/config/import", Method: http.MethodPost, Style: "ghost", Import: true, ConfirmKey: "settings.import_confirm"},

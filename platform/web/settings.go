@@ -72,6 +72,12 @@ type Section struct {
 	Column   int
 	Fields   []Field
 	Actions  []Field
+	// Note 是显示在标题右侧的只读文字，用来说明「现在是什么」——
+	// 例如控制台此刻的监听地址。它是回显，不是输入框。
+	Note string
+	// NoteDialog 非空时标题右侧多一个修改入口，点开对应弹层再改。
+	// 地址这类一改就换监听的值走这里，不占一个可以随手敲的输入框。
+	NoteDialog string
 }
 
 // fieldView 把所属区块名带到字段模板里：字段自己不知道属于哪个 section，

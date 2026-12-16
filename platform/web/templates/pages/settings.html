@@ -35,7 +35,7 @@
 
 {{define "set.section"}}
 <section data-sec="{{.ID}}">
-  <h2><span class="title" data-i18n="{{.TitleKey}}"></span></h2>
+  <h2><span class="title" data-i18n="{{.TitleKey}}"></span>{{if .Note}}<span class="h2val mono">{{.Note}}</span>{{end}}{{if .NoteDialog}}<button type="button" class="mini ghost h2edit" data-dialog="{{.NoteDialog}}" data-i18n="settings.modify"></button>{{end}}</h2>
   <div class="formv">
     {{range .Views}}{{template "set.field" .}}{{end}}
     {{if .Actions}}
