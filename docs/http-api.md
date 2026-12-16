@@ -155,11 +155,11 @@ multipart 表单，字段 `file` 为新版插件 zip。停旧 → 换包 → 起
 
 ### `GET /`
 
-控制台首页（概览页）。
+控制台首页：配置了首页就跳首页，没配置就跳到插件页。
 
 ### `GET /p/{id}`
 
-按页面 id 打开内置或注册的页面：`overview` / `plugins` / `downloads` / `protected` / `settings`。
+按页面 id 打开内置或注册的页面：`logs` / `plugins` / `settings`；插件页由网关页用 iframe 内嵌时走 `gateway`。
 
 ### `GET /assets/{name}`
 
