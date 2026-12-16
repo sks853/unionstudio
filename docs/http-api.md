@@ -155,11 +155,11 @@ multipart 表单，字段 `file` 为新版插件 zip。停旧 → 换包 → 起
 
 ### `GET /`
 
-控制台首页：配置了首页就跳首页，没配置就跳到插件页。
+控制台首页：`product.landing` 指向插件就进 `/p/gateway?plugin=<id>`，指向平台页面就转过去；没配置时首页是面板，面板没有可看的插件时进 `/p/logs`。
 
 ### `GET /p/{id}`
 
-按页面 id 打开内置或注册的页面：`logs` / `plugins` / `settings`；插件页由网关页用 iframe 内嵌时走 `gateway`。
+按页面 id 打开内置或注册的页面：`logs` / `plugins` / `settings`；`gateway?plugin=<id>` 是壳内嵌着某个插件界面的那一页。
 
 ### `GET /assets/{name}`
 
