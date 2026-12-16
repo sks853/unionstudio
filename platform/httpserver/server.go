@@ -492,6 +492,87 @@ func landingPlugin(p string) (string, bool) {
 	return rest, rest != ""
 }
 
+// menuLive 判断插件此刻的菜单/状态项该不该出现。停着的插件点它的动作只会
+// 拿到 409，入口先收起来，等它起来再出现——界面上不该留一颗点了报错的按钮。
+func (s *Server) menuLive(id string) bool {
+	info, ok := s.pm.Info(id)
+	if !ok || !info.Enabled || info.Offline {
+		return false
+	}
+	if info.Kind == plugin.KindService {
+		return info.Service != nil && info.Service.State == "running"
+	}
+	return info.Loaded
+}
+
+// menus 收集所有在跑插件在这一侧声明的菜单按钮组，按插件顺序排列。
+// 没有任何插件声明时返回 nil，壳子据此不画菜单栏。
+func (s *Server) menus(side string) []web.MenuGroup {
+	var out []web.MenuGroup
+	for _, info := range s.pm.List() {
+		if !s.menuLive(info.ID) {
+			continue
+		}
+		mf, ok := s.pm.Manifest(info.ID)
+		if !ok || mf == nil {
+			continue
+		}
+		for _, g := range mf.UI.Menus {
+			if g.Side != side {
+				continue
+			}
+			out = append(out, web.MenuGroup{
+				Label:  g.Label,
+				Icon:   g.Icon,
+				Action: g.Action,
+				Plugin: info.ID,
+				Items:  menuItems(info.ID, g.Items),
+			})
+		}
+	}
+	return out
+}
+
+func menuItems(id string, in []plugin.MenuItem) []web.MenuItem {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]web.MenuItem, 0, len(in))
+	for _, it := range in {
+		out = append(out, web.MenuItem{
+			Label:    it.Label,
+			Icon:     it.Icon,
+			Action:   it.Action,
+			Plugin:   id,
+			Children: menuItems(id, it.Children),
+		})
+	}
+	return out
+}
+
+// status 收集状态栏条目，规矩跟菜单一样：没声明就不占位。
+func (s *Server) statusItems(side string) []web.StatusItem {
+	var out []web.StatusItem
+	for _, info := range s.pm.List() {
+		if !s.menuLive(info.ID) {
+			continue
+		}
+		mf, ok := s.pm.Manifest(info.ID)
+		if !ok || mf == nil {
+			continue
+		}
+		for _, st := range mf.UI.Status {
+			if st.Side != side {
+				continue
+			}
+			out = append(out, web.StatusItem{
+				Text: st.Text, Icon: st.Icon, Tip: st.Tip, Action: st.Action, Plugin: info.ID,
+			})
+		}
+	}
+	return out
+}
+
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == "" {
@@ -546,6 +627,11 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		SingleLang: single,
 		// 首页指向插件时，侧栏补一个回得去的入口。
 		ExtraNav: s.landingNav(lang),
+		// 插件菜单栏/状态栏：谁声明谁出现在这两条栏上，都没声明就都不画。
+		MenusLeft:   s.menus(plugin.SideLeft),
+		MenusRight:  s.menus(plugin.SideRight),
+		StatusLeft:  s.statusItems(plugin.SideLeft),
+		StatusRight: s.statusItems(plugin.SideRight),
 	}); err != nil {
 		// 渲染失败已经写了头部，只能把原因打进正文并记日志。
 		s.logger.Printf("[页面] %v", err)

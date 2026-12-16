@@ -12,6 +12,7 @@
     "chip.downloads": "下载",
     "chip.online": "在线",
     "chip.connecting": "连接中",
+    "menu.done": "完成",
 
     "common.close": "关闭",
     "common.cancel": "取消",
@@ -223,6 +224,7 @@
     "chip.downloads": "Downloads",
     "chip.online": "Online",
     "chip.connecting": "Connecting",
+    "menu.done": "Done",
 
     "common.close": "Close",
     "common.cancel": "Cancel",
@@ -434,6 +436,7 @@
     "chip.downloads": "Загрузки",
     "chip.online": "На связи",
     "chip.connecting": "Подключение",
+    "menu.done": "Готово",
 
     "common.close": "Закрыть",
     "common.cancel": "Отмена",
@@ -645,6 +648,7 @@
     "chip.downloads": "Téléch.",
     "chip.online": "En ligne",
     "chip.connecting": "Connexion",
+    "menu.done": "Terminé",
 
     "common.close": "Fermer",
     "common.cancel": "Annuler",
@@ -856,6 +860,7 @@
     "chip.downloads": "Downloads",
     "chip.online": "Online",
     "chip.connecting": "Verbinden",
+    "menu.done": "Fertig",
 
     "common.close": "Schließen",
     "common.cancel": "Abbrechen",
@@ -1067,6 +1072,7 @@
     "chip.downloads": "ダウンロード",
     "chip.online": "接続中",
     "chip.connecting": "接続中",
+    "menu.done": "完了",
 
     "common.close": "閉じる",
     "common.cancel": "キャンセル",
@@ -1278,6 +1284,7 @@
     "chip.downloads": "다운로드",
     "chip.online": "온라인",
     "chip.connecting": "연결 중",
+    "menu.done": "완료",
 
     "common.close": "닫기",
     "common.cancel": "취소",

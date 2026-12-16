@@ -76,9 +76,19 @@
 
       <div class="banner" id="warning-banner" role="alert" hidden style="margin:14px 22px 0"></div>
 
+      {{if or .MenusLeft .MenusRight}}<div class="mbar" id="mbar">
+        <div class="mbar-side">{{range .MenusLeft}}{{template "mgroup" .}}{{end}}</div>
+        {{if .MenusRight}}<div class="mbar-side right">{{range .MenusRight}}{{template "mgroup" .}}{{end}}</div>{{end}}
+      </div>{{end}}
+
       <main id="main">
         {{.Content}}
       </main>
+
+      {{if or .StatusLeft .StatusRight}}<div class="sbar" id="sbar">
+        <div class="sbar-side">{{range .StatusLeft}}{{template "sitem" .}}{{end}}</div>
+        {{if .StatusRight}}<div class="sbar-side right">{{range .StatusRight}}{{template "sitem" .}}{{end}}</div>{{end}}
+      </div>{{end}}
     </div>
   </div>
 
@@ -144,3 +154,20 @@
   {{end}}
 </body>
 </html>
+
+{{/* 菜单栏的一组按钮：有子项就展开菜单，没有就直接执行动作。 */}}
+{{define "mgroup"}}<div class="mgroup" data-plug="{{.Plugin}}">
+  {{if .Items}}<button type="button" class="mbtn" data-menu aria-haspopup="menu" aria-expanded="false">{{if .Icon}}<span class="mi" aria-hidden="true">{{.Icon}}</span>{{end}}<span>{{.Label}}</span><span class="caret" aria-hidden="true">▾</span></button>
+  <div class="msub" role="menu">{{range .Items}}{{template "mitem" .}}{{end}}</div>
+  {{else}}<button type="button" class="mbtn" data-act="{{.Action}}">{{if .Icon}}<span class="mi" aria-hidden="true">{{.Icon}}</span>{{end}}<span>{{.Label}}</span></button>{{end}}
+</div>{{end}}
+
+{{/* 菜单项：有 Children 就是层叠的头，点击往下一层展开。 */}}
+{{define "mitem"}}<div class="mitem" data-plug="{{.Plugin}}">
+  {{if .Children}}<button type="button" role="menuitem" data-sub aria-haspopup="menu" aria-expanded="false"><span class="mi" aria-hidden="true">{{.Icon}}</span><span>{{.Label}}</span><span class="caret" aria-hidden="true">›</span></button>
+  <div class="msub" role="menu">{{range .Children}}{{template "mitem" .}}{{end}}</div>
+  {{else}}<button type="button" role="menuitem" data-act="{{.Action}}"><span class="mi" aria-hidden="true">{{.Icon}}</span><span>{{.Label}}</span></button>{{end}}
+</div>{{end}}
+
+{{/* 状态栏的一格：有动作就是按钮，没有就是纯文字。 */}}
+{{define "sitem"}}{{if .Action}}<button type="button" class="sitem act" data-plug="{{.Plugin}}" data-act="{{.Action}}"{{if .Tip}} title="{{.Tip}}"{{end}}>{{if .Icon}}<span class="mi" aria-hidden="true">{{.Icon}}</span>{{end}}<span>{{.Text}}</span></button>{{else}}<span class="sitem"{{if .Tip}} title="{{.Tip}}"{{end}}>{{if .Icon}}<span class="mi" aria-hidden="true">{{.Icon}}</span>{{end}}<span>{{.Text}}</span></span>{{end}}{{end}}

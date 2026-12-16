@@ -95,6 +95,34 @@ type NavItem struct {
 	Disabled bool
 }
 
+// MenuItem 是菜单里的一条。Children 非空时它自己是层叠菜单的头。
+// Plugin 是这条动作要发给谁：点击时平台拿它去调 /api/plugins/<id>/op。
+type MenuItem struct {
+	Label    string
+	Icon     string
+	Action   string
+	Plugin   string
+	Children []MenuItem
+}
+
+// MenuGroup 是菜单栏上的一组按钮：Items 为空就是普通按钮。
+type MenuGroup struct {
+	Label  string
+	Icon   string
+	Action string
+	Plugin string
+	Items  []MenuItem
+}
+
+// StatusItem 是状态栏上的一格。
+type StatusItem struct {
+	Text   string
+	Icon   string
+	Tip    string
+	Action string
+	Plugin string
+}
+
 // View 是壳子拿到的数据。
 type View struct {
 	Title   string
@@ -111,8 +139,14 @@ type View struct {
 	ShowDownloads bool
 	// SingleLang 表示产品只有一种语言：壳子不按本地偏好改语言，设置页也没有语言项。
 	SingleLang bool
-	Content    htmltmpl.HTML
-	I18nJSON   htmltmpl.JS
+	// MenusLeft / MenusRight 是插件菜单栏的左右两段，都为空时整条栏不画。
+	MenusLeft  []MenuGroup
+	MenusRight []MenuGroup
+	// StatusLeft / StatusRight 是插件状态栏的左右两段，都为空时整条栏不画。
+	StatusLeft  []StatusItem
+	StatusRight []StatusItem
+	Content     htmltmpl.HTML
+	I18nJSON    htmltmpl.JS
 }
 
 // pageView 是片段看到的数据。
@@ -142,6 +176,12 @@ type Request struct {
 	// ExtraNav 是产品额外要挂进侧栏的入口（组合产品把首页指到插件页，
 	// 侧栏就得有回去的入口，否则从控制台进得去、出不来）。
 	ExtraNav []NavItem
+	// MenusLeft / MenusRight / StatusLeft / StatusRight 是插件声明的菜单栏与
+	// 状态栏内容；都为空时壳子不画这两条栏，版面跟没有这个能力时一模一样。
+	MenusLeft   []MenuGroup
+	MenusRight  []MenuGroup
+	StatusLeft  []StatusItem
+	StatusRight []StatusItem
 }
 
 // Renderer 持有已解析的模板与字典，构造一次复用到底。
@@ -447,6 +487,10 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		Scripts:       append([]string(nil), r.scripts...),
 		ShowDownloads: !req.HideDownloads,
 		SingleLang:    req.SingleLang,
+		MenusLeft:     req.MenusLeft,
+		MenusRight:    req.MenusRight,
+		StatusLeft:    req.StatusLeft,
+		StatusRight:   req.StatusRight,
 		Content:       htmltmpl.HTML(frag.String()),
 		I18nJSON:      htmltmpl.JS(dictRaw),
 	}

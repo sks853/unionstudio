@@ -210,3 +210,35 @@ func main() {
 ```
 
 常驻插件：从 `US_PORT_<NAME>` 读端口，监听回环，再用 `sdk.ServeService` 进入常驻循环，参考 `examples/echo-service/main.go`。
+
+## 7. 清单 `ui` 段的菜单栏与状态栏
+
+平台有两条属于插件的栏位：页头下面的**菜单栏**、贴底的**状态栏**。谁声明谁出现，
+没写 `menus` / `status` 的插件不占版面，两条栏都不会被画出来。
+
+```json
+"ui": {
+  "mode": "custom",
+  "menus": [
+    { "label": "上游", "side": "left", "items": [
+        { "label": "新建上游", "icon": "＋", "action": "upstream.add" },
+        { "label": "分组", "children": [
+            { "label": "按模型", "action": "group.model" },
+            { "label": "按权重", "action": "group.weight" } ] } ] },
+    { "label": "清空", "side": "right", "action": "recent.clear" }
+  ],
+  "status": [
+    { "text": "上游 0/0", "side": "left" },
+    { "text": "v0.14.3", "side": "right", "tip": "版本" }
+  ]
+}
+```
+
+- `side` 取 `left` 或 `right`，缺省靠左。
+- 带 `items` 的组是菜单：点击展开，隔一层就多一层 `children`（最多三层）。
+  不带 `items` 的组就是一颗普通按钮，点击直接执行 `action`。
+- `action` 是插件自己的动作名：点下去平台发 `POST /api/plugins/<id>/op`，
+  请求体 `{"op": "<action>"}`，走的还是第 3 节的业务帧，不新增协议。
+- `status` 的条目只有 `text` 是必填；带 `action` 时可点，`tip` 是悬停提示。
+- 插件没在跑（服务型未 running、一次性未装载）时，它的菜单与状态项一并收起，
+  不留点了报错的按钮。

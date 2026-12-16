@@ -302,6 +302,99 @@
     }
   }
 
+  // ---------- 插件菜单栏与状态栏 ----------
+
+  // 菜单动作一律回到插件自己的 op 上执行：壳子不认识业务，
+  // 只负责把「点了谁」这件事按清单里声明的动作名转给插件。
+  async function runMenuAction(plugin, action) {
+    if (!plugin || !action) return;
+    try {
+      var res = await api('/api/plugins/' + encodeURIComponent(plugin) + '/op',
+        { method: 'POST', body: { op: action } });
+      var msg = res && (res.message || res.msg);
+      flash(msg || t('menu.done'), false);
+      // 动作可能改了插件状态（例如重启上游），把状态拉一遍让 chip 跟上。
+      pollStatus();
+    } catch (e) {
+      flash(e && e.message ? e.message : String(e), true);
+    }
+  }
+
+  var flashTimer = 0;
+  function flash(text, bad) {
+    if (!text) return;
+    var node = document.getElementById('mf-toast');
+    if (!node) {
+      node = el('div', 'mf-toast');
+      node.id = 'mf-toast';
+      document.body.appendChild(node);
+    }
+    node.textContent = text;
+    node.className = 'mf-toast' + (bad ? ' bad' : '');
+    node.hidden = false;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { node.hidden = true; }, bad ? 5000 : 2200);
+  }
+
+  function closeMenus(except) {
+    var opened = document.querySelectorAll('#mbar .open');
+    for (var i = 0; i < opened.length; i++) {
+      if (except && (opened[i] === except || opened[i].contains(except))) continue;
+      opened[i].classList.remove('open');
+      var b = opened[i].querySelector('[aria-expanded]');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function initMenubar() {
+    var bar = document.getElementById('mbar');
+    if (!bar) return;
+    bar.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('button') : null;
+      if (!btn || !bar.contains(btn)) return;
+      var item = btn.closest('.mitem');
+      var group = btn.closest('.mgroup');
+      var host = item || group;
+      var plug = host ? host.getAttribute('data-plug') : '';
+      // 层叠菜单的头：点一下展开/收起下一层，同层的兄弟一起关掉。
+      if (btn.hasAttribute('data-sub')) {
+        var open = !host.classList.contains('open');
+        closeMenus(host);
+        host.classList.toggle('open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        return;
+      }
+      // 叶子项或整组按钮：直接执行，然后整条菜单收起来。
+      var act = btn.getAttribute('data-act');
+      if (act) {
+        closeMenus(null);
+        runMenuAction(plug, act);
+        return;
+      }
+      if (group && btn.hasAttribute('data-menu')) {
+        var willOpen = !group.classList.contains('open');
+        closeMenus(group);
+        group.classList.toggle('open', willOpen);
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (!bar.contains(e.target)) closeMenus(null);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeMenus(null);
+    });
+    // 状态栏的格子也是动作入口，规矩跟菜单一致。
+    var sbar = document.getElementById('sbar');
+    if (sbar) {
+      sbar.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.sitem[data-act]') : null;
+        if (!btn) return;
+        runMenuAction(btn.getAttribute('data-plug'), btn.getAttribute('data-act'));
+      });
+    }
+  }
+
   // ---------- 下载中心（全局） ----------
 
   function initDownloadCenter() {
@@ -1956,6 +2049,7 @@
     applyI18n(document);
     initDepends();
     initPreferences();
+    initMenubar();
     initDownloadCenter();
     initNotificationCenter();
     startTopClock();

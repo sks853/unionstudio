@@ -123,10 +123,57 @@ type ServiceSpec struct {
 // 判据与协议里 log.write 的字段名清单保持一致。
 func (f Field) Credential() bool { return CredentialKey(f.Key) }
 
-// UISection 是清单的 ui 段，决定这一项挂在哪个页面、用哪种渲染方式。
+// UISection 是清单的 ui 段，决定这一项挂在哪个页面、用哪种渲染方式，
+// 以及它在平台菜单栏、状态栏里占哪几个格子。
+//
+// 菜单栏与状态栏都是「谁声明谁出现」：没写 menus/status 的插件不占版面，
+// 平台连这一条栏都不画。
 type UISection struct {
 	Mode   string `json:"mode"`
 	Layout string `json:"layout"`
+	// Menus 是菜单栏上的按钮组，side 决定靠左还是靠右。
+	Menus []MenuGroup `json:"menus,omitempty"`
+	// Status 是状态栏上的条目，side 同上。
+	Status []StatusItem `json:"status,omitempty"`
+}
+
+// 菜单栏与状态栏的左右两侧。
+const (
+	SideLeft  = "left"
+	SideRight = "right"
+)
+
+// MenuItem 是菜单里的一条。Children 非空表示它是个层叠菜单的头，
+// 点开往下一层展开；为空则是可直接执行的动作。
+type MenuItem struct {
+	ID    string `json:"id,omitempty"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitempty"`
+	// Action 是绑定的插件动作：点击时平台以 {"op": Action} 调插件。
+	Action string `json:"action,omitempty"`
+	// Children 是下一层菜单。
+	Children []MenuItem `json:"children,omitempty"`
+}
+
+// MenuGroup 是菜单栏上的一组按钮。Items 为空时它就是一颗普通按钮，
+// 点击直接执行 Action；Items 非空时点击展开菜单。
+type MenuGroup struct {
+	ID     string     `json:"id,omitempty"`
+	Label  string     `json:"label"`
+	Icon   string     `json:"icon,omitempty"`
+	Side   string     `json:"side,omitempty"`
+	Action string     `json:"action,omitempty"`
+	Items  []MenuItem `json:"items,omitempty"`
+}
+
+// StatusItem 是状态栏上的一格文字，可点则绑定 Action。
+type StatusItem struct {
+	ID     string `json:"id,omitempty"`
+	Text   string `json:"text"`
+	Icon   string `json:"icon,omitempty"`
+	Tip    string `json:"tip,omitempty"`
+	Side   string `json:"side,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 // LicenseSpec 是清单的 license 段：声明这个插件是否收费、需要哪些能力。
@@ -280,6 +327,8 @@ func normalizeManifest(m *Manifest) error {
 	if m.UI.Layout == "" {
 		m.UI.Layout = DefaultLayout
 	}
+	m.UI.Menus = normalizeMenus(m.UI.Menus)
+	m.UI.Status = normalizeStatus(m.UI.Status)
 
 	m.Entry = strings.TrimSpace(m.Entry)
 	if m.Entry == "" {
@@ -323,6 +372,73 @@ func normalizeManifest(m *Manifest) error {
 		return err
 	}
 	return nil
+}
+
+// maxMenuDepth 是层叠菜单的最大层数：菜单栏 → 第一层 → 第二层，再多就该
+// 回到插件页面里做，而不是在菜单里挖坑。
+const maxMenuDepth = 3
+
+// normalizeMenus 清掉没有文字的按钮组，并把 side 归一成 left/right。
+func normalizeMenus(in []MenuGroup) []MenuGroup {
+	out := make([]MenuGroup, 0, len(in))
+	for _, g := range in {
+		g.ID = strings.TrimSpace(g.ID)
+		g.Label = strings.TrimSpace(g.Label)
+		g.Icon = strings.TrimSpace(g.Icon)
+		g.Action = strings.TrimSpace(g.Action)
+		g.Side = normalizeSide(g.Side)
+		g.Items = normalizeMenuItems(g.Items, 1)
+		// 既没有动作也没有子项的组点了没反应，不如不画。
+		if g.Label == "" || (g.Action == "" && len(g.Items) == 0) {
+			continue
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+func normalizeMenuItems(in []MenuItem, depth int) []MenuItem {
+	if depth > maxMenuDepth {
+		return nil
+	}
+	out := make([]MenuItem, 0, len(in))
+	for _, it := range in {
+		it.ID = strings.TrimSpace(it.ID)
+		it.Label = strings.TrimSpace(it.Label)
+		it.Icon = strings.TrimSpace(it.Icon)
+		it.Action = strings.TrimSpace(it.Action)
+		it.Children = normalizeMenuItems(it.Children, depth+1)
+		if it.Label == "" || (it.Action == "" && len(it.Children) == 0) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// normalizeStatus 清掉没有文字的条目：状态栏是纯读的地方，空格子没有意义。
+func normalizeStatus(in []StatusItem) []StatusItem {
+	out := make([]StatusItem, 0, len(in))
+	for _, st := range in {
+		st.ID = strings.TrimSpace(st.ID)
+		st.Text = strings.TrimSpace(st.Text)
+		st.Icon = strings.TrimSpace(st.Icon)
+		st.Tip = strings.TrimSpace(st.Tip)
+		st.Action = strings.TrimSpace(st.Action)
+		st.Side = normalizeSide(st.Side)
+		if st.Text == "" {
+			continue
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+func normalizeSide(side string) string {
+	if strings.EqualFold(strings.TrimSpace(side), SideRight) {
+		return SideRight
+	}
+	return SideLeft
 }
 
 // normalizeService 校验 service 段：端口名要能变成环境变量名，
