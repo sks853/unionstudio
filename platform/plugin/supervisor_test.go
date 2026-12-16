@@ -167,7 +167,7 @@ func TestServiceModeMismatch(t *testing.T) {
 	if info.Loaded {
 		t.Fatalf("形态不一致不该加载成功: %+v", info)
 	}
-	if !strings.Contains(info.Error, "清单声明") {
+	if !strings.Contains(info.Error, "plugin.json 声明") {
 		t.Fatalf("错误应说明清单与握手形态不一致: %q", info.Error)
 	}
 }

@@ -278,9 +278,9 @@ func describe(name string) Method {
 	case "progress.report":
 		m.Title, m.Summary, m.Params = "上报进度", "给界面显示当前阶段与完成量，只做展示，不参与调度。", "phase, done, total"
 	case "config.get":
-		m.Title, m.Summary, m.Params = "读配置", "读本插件清单里声明过的参数；凭据类只返回打码后的值。", "无"
+		m.Title, m.Summary, m.Params = "读配置", "读本插件声明过的参数；凭据类只返回打码后的值。", "无"
 	case "secret.get":
-		m.Title, m.Summary, m.Params = "读凭据", "按 key 取一项凭据原文，只能取自己清单里声明过的。", "key"
+		m.Title, m.Summary, m.Params = "读凭据", "按 key 取一项凭据原文，只能取自己声明过的。", "key"
 	case "download.enqueue":
 		m.Title, m.Summary, m.Params = "排下载", "把下载交给平台队列，落盘路径被限制在本插件自己的目录。", "url, dest, sha256, size"
 	case "download.status":
@@ -296,11 +296,11 @@ func describe(name string) Method {
 	case "plugin.list":
 		m.Title, m.Summary, m.Params = "列插件", "列当前启用中的插件：标识、名称、版本、各自声明的操作、是否健康、页面入口；同时给目录指纹 rev，变了才需要重看。不含别家配置。", "无"
 	case "plugin.call":
-		m.Title, m.Summary, m.Params = "调插件", "调另一个插件的一次操作并等结果：要走对方清单里声明过的 op；只能调自己清单 calls 里放行的插件；调用链最多 3 层。", "id, op, args"
+		m.Title, m.Summary, m.Params = "调插件", "调另一个插件的一个操作并等结果：只认对方声明过的操作；能叫谁由本插件「调用其他插件」那一栏决定；转手最多 3 层。", "id, op, args"
 	case "i18n.get":
 		m.Title, m.Summary, m.Params = "读语言", "返回控制台当前语言与该实例可选语言；插件按它决定是否换文案，换不换由插件自己定。", "无"
 	default:
-		m.Summary = "产品自定义的宿主方法，参数与语义见该产品的文档。"
+		m.Summary = "这个产品自己加的方法，参数与语义见它的文档。"
 	}
 	return m
 }
@@ -530,7 +530,7 @@ func secretGet(c Call) Reply {
 			return ok(map[string]string{"value": c.Values[f.Key]})
 		}
 	}
-	return fail(CodeNotFound, "这份清单没有声明该参数: "+p.Key)
+	return fail(CodeNotFound, "没有声明这个参数: "+p.Key)
 }
 
 func downloadEnqueue(dl Downloader) Handler {
@@ -673,7 +673,7 @@ func pluginCall(p Peers) Handler {
 			return fail(CodeBadParams, "不能调自己")
 		}
 		if !c.MayCall(id) {
-			return fail(CodeForbidden, "清单没有放行这个插件："+id+"；要调它就在清单的 calls 里写上")
+			return fail(CodeForbidden, "本插件没有允许调用 "+id+"；要调它就在「信息」的「调用其他插件」里加上")
 		}
 		ctx := c.Ctx
 		if ctx == nil {

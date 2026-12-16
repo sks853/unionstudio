@@ -29,7 +29,7 @@ var (
 	// ErrNoOutput 表示进程没给出任何可用响应。
 	ErrNoOutput = errors.New("插件没有返回结果")
 	// ErrEntryEmpty 表示清单没给 entry，起不了进程。
-	ErrEntryEmpty = errors.New("清单没有给出 entry")
+	ErrEntryEmpty = errors.New("plugin.json 没有给出 entry")
 	// ErrHandshake 表示插件没有按约定完成握手。
 	ErrHandshake = errors.New("插件握手失败")
 	// errLineTooLong 表示单行输出超过协议上限。

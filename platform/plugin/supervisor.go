@@ -139,7 +139,7 @@ func (s *service) Start(ctx context.Context) error {
 	}
 	if mf.Entry == "" {
 		s.mu.Unlock()
-		return fmt.Errorf("%w：清单没有 entry", ErrEntryEmpty)
+		return fmt.Errorf("%w：plugin.json 没有 entry", ErrEntryEmpty)
 	}
 	s.state = ServiceStarting
 	s.stopping = false

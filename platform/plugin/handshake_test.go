@@ -174,7 +174,7 @@ func TestHandshakeValidationMismatch(t *testing.T) {
 		{"badnetwork", "传输方式"},
 		{"badframes", "帧格式"},
 		{"badmode", "Mode"},
-		{"mismatch", "清单声明"},
+		{"mismatch", "plugin.json 声明"},
 	}
 	for _, c := range cases {
 		r := hsRunner(t, c.mode)

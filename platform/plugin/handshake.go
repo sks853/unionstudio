@@ -123,7 +123,7 @@ func (h Handshake) Validate(wantMode string) error {
 		return fmt.Errorf("握手行没有申报形态（Mode 只能是 %s 或 %s），当前 %q", KindOneshot, KindService, h.Mode)
 	}
 	if wantMode != "" && h.Mode != wantMode {
-		return fmt.Errorf("清单声明 kind=%s，插件握手申报 Mode=%s，两者必须一致", wantMode, h.Mode)
+		return fmt.Errorf("plugin.json 声明 kind=%s，插件申报的形态是 %s，两者必须一致", wantMode, h.Mode)
 	}
 	return nil
 }

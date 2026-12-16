@@ -482,7 +482,7 @@ func (m *Manager) Call(ctx context.Context, id, op string, body map[string]json.
 	case mf == nil || loadErr != "":
 		reason := loadErr
 		if reason == "" {
-			reason = "清单不可用"
+			reason = "plugin.json 不可用"
 		}
 		return nil, fmt.Errorf("%w：%s", ErrNotLoaded, reason)
 	case mf.Entry == "":
@@ -733,7 +733,7 @@ func (m *Manager) SetValues(ctx context.Context, id string, in map[string]string
 	sharedValues := copyMap(e.shared)
 	e.mu.Unlock()
 	if mf == nil {
-		return fmt.Errorf("%w：清单不可用", ErrNotLoaded)
+		return fmt.Errorf("%w：plugin.json 不可用", ErrNotLoaded)
 	}
 
 	sharedIn := map[string]string{}
@@ -1058,7 +1058,7 @@ func (m *Manager) loadEntry(id string, cfgs map[string]config.PluginConfig) (*en
 		e.descErr = e.loadErr
 	case mf.ID != id:
 		e.manifest = mf
-		e.loadErr = fmt.Sprintf("清单 id 是 %s，与目录名 %s 不一致", mf.ID, id)
+		e.loadErr = fmt.Sprintf("plugin.json 的 id 是 %s，与目录名 %s 不一致", mf.ID, id)
 		e.descErr = e.loadErr
 	default:
 		e.manifest = mf

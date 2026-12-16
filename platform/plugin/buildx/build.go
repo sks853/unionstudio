@@ -79,7 +79,7 @@ func (r *Runner) Build(ctx context.Context, unitDir, entry string) Result {
 // BuildPlugin 按清单编译：入口源码由构建器注入，工程里不需要、也不该有 main.
 func (r *Runner) BuildPlugin(ctx context.Context, unitDir string, mf *plugin.Manifest) Result {
 	if mf == nil {
-		return Result{Error: "缺少插件清单"}
+		return Result{Error: "缺少 plugin.json"}
 	}
 	return r.build(ctx, unitDir, mf.Entry, mf.Kind)
 }
@@ -93,7 +93,7 @@ func (r *Runner) build(ctx context.Context, unitDir, entry, kind string) Result 
 		goBin = "go"
 	}
 	if entry == "" {
-		return Result{Error: "清单没有声明 entry，纯页面插件不需要构建"}
+		return Result{Error: "plugin.json 没有声明 entry，纯页面插件不需要构建"}
 	}
 	cctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
@@ -327,7 +327,7 @@ func Package(o PackageOptions) (string, int64, error) {
 // 静态资源。源码与文档不进目录，安装时也就不必再筛一遍。
 func Stage(unitDir string, mf *plugin.Manifest, destDir string) error {
 	if mf == nil || mf.ID == "" {
-		return fmt.Errorf("缺少插件清单")
+		return fmt.Errorf("缺少 plugin.json")
 	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return err

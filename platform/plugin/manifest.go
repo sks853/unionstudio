@@ -276,7 +276,7 @@ func ParseManifest(raw []byte) (*Manifest, error) {
 	raw = stripBOM(raw)
 	m := &Manifest{}
 	if err := json.Unmarshal(raw, m); err != nil {
-		return nil, fmt.Errorf("清单不是合法 JSON: %w", err)
+		return nil, fmt.Errorf("plugin.json 不是合法 JSON: %w", err)
 	}
 	if err := normalizeManifest(m); err != nil {
 		return nil, err
@@ -363,7 +363,7 @@ func normalizeManifest(m *Manifest) error {
 		m.Protocol = ProtocolVersion
 	}
 	if m.Protocol != ProtocolVersion {
-		return fmt.Errorf("清单声明 protocol=%d，本平台固定 %d", m.Protocol, ProtocolVersion)
+		return fmt.Errorf("plugin.json 声明 protocol=%d，本平台固定 %d", m.Protocol, ProtocolVersion)
 	}
 
 	m.Capabilities = normalizeCaps(m.Capabilities)
