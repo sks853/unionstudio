@@ -91,6 +91,9 @@ type NavItem struct {
 	PluginID string
 	// Disabled 是服务端渲染时的初始状态（插件此刻没在跑）。
 	Disabled bool
+	// Hidden 表示这一项此刻不该出现：插件没在跑，它就没有页面可看，
+	// 侧栏留一个点了只有 502 的格子没有意义。
+	Hidden bool
 }
 
 // MenuItem 是菜单里的一条。Children 非空时它自己是层叠菜单的头。

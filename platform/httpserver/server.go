@@ -14,6 +14,7 @@ import (
 	"log"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -422,47 +423,105 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw)
 }
 
-// handleHome 处理根路径：产品在配置里指定了首页（通常是插件入口）就
-// 转到壳内的插件页，否则渲染内置面板。插件页是壳子里的一格，不是另一个
-// 站点——点进去侧栏还在，退得回来。
+// handleHome 处理根路径。首页是产品配置里那一项：指向插件就落在壳内的
+// 插件页，指向平台页面就照原样转过去；没配置就当作面板。面板此刻一个都
+// 看不了时直接给日志页——空面板只会让人以为控制台坏了。
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	l := strings.TrimSpace(s.info.Landing)
-	if l == "" || l == "/" {
-		// 没有指定首页就把插件页当首页：内核不另做一块"概览"，
-		// 插件有多少、装没装，看插件页本身就够了。
-		http.Redirect(w, r, "/p/"+web.PagePlugins, http.StatusTemporaryRedirect)
+	if l := strings.TrimSpace(s.info.Landing); l != "" && l != "/" {
+		if id, ok := landingPlugin(l); ok {
+			if s.pageReady(id) {
+				http.Redirect(w, r, gatewayHref(id), http.StatusTemporaryRedirect)
+				return
+			}
+			// 首页插件没在跑，它现在没有页面可显示，往下按面板处理。
+		} else {
+			http.Redirect(w, r, l, http.StatusTemporaryRedirect)
+			return
+		}
+	}
+	if id, ok := s.firstPage(); ok {
+		http.Redirect(w, r, gatewayHref(id), http.StatusTemporaryRedirect)
 		return
 	}
-	id, isPlugin := landingPlugin(l)
-	if !isPlugin {
-		// 首页是平台自己的页面：照原样转过去。
-		http.Redirect(w, r, l, http.StatusTemporaryRedirect)
-		return
-	}
-	// 首页是插件：插件没跑时转到插件页只会得到 502，用户既看不懂也回不来，
-	// 此时退到插件页，让人先把插件启动起来。
-	if s.pluginHTTPPort(id) == 0 {
-		http.Redirect(w, r, "/p/"+web.PagePlugins, http.StatusTemporaryRedirect)
-		return
-	}
-	http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
+	http.Redirect(w, r, "/p/"+web.PageLogs, http.StatusTemporaryRedirect)
 }
 
-// landingNav 在首页指向插件时，给侧栏补一个回得去的入口。
-// 插件此刻没在跑也照样输出，只是先置灰：前端拿到状态后自己开关，
-// 否则用户刚把插件启动起来，还得刷新整页才看得见入口。
-func (s *Server) landingNav(lang string) []web.NavItem {
-	id, ok := landingPlugin(strings.TrimSpace(s.info.Landing))
-	if !ok {
+// pagePlugins 是所有自带界面的插件 id，按插件顺序，首页那一个排在最前。
+// 声明式插件的界面由插件页统一渲染，它不占侧栏一格。
+func (s *Server) pagePlugins() []string {
+	if s.pm == nil {
 		return nil
 	}
-	ready := s.pluginHTTPPort(id) != 0
-	label, key := s.pluginLabel(lang, id)
-	return []web.NavItem{{
-		ID: web.PageGateway, Href: "/p/" + web.PageGateway,
-		Label: label, Icon: "⇄", I18nKey: key,
-		PluginID: id, Disabled: !ready,
-	}}
+	var out []string
+	home, hasHome := landingPlugin(strings.TrimSpace(s.info.Landing))
+	if hasHome && s.isPagePlugin(home) {
+		out = append(out, home)
+	}
+	for _, it := range s.pm.List() {
+		if it.ID == home || !s.isPagePlugin(it.ID) {
+			continue
+		}
+		out = append(out, it.ID)
+	}
+	return out
+}
+
+// isPagePlugin 判断这个插件有没有自己的界面：只有 ui.mode=custom 的插件
+// 由自己渲染页面，其余的交给插件页。
+func (s *Server) isPagePlugin(id string) bool {
+	if s.pm == nil || id == "" {
+		return false
+	}
+	mf, ok := s.pm.Manifest(id)
+	return ok && mf != nil && mf.UI.Mode == plugin.ModeCustom
+}
+
+// pageReady 判断插件界面此刻是不是真能看：进程没起、端口没开就没有页面。
+func (s *Server) pageReady(id string) bool {
+	return s.isPagePlugin(id) && s.pluginHTTPPort(id) != 0
+}
+
+// firstPage 返回第一个此刻能看的插件页面。
+func (s *Server) firstPage() (string, bool) {
+	for _, id := range s.pagePlugins() {
+		if s.pluginHTTPPort(id) != 0 {
+			return id, true
+		}
+	}
+	return "", false
+}
+
+// homePlugin 是首页该显示哪个插件：配置指定的能用就用它，否则退到第一个
+// 能看的。都没有时返回 false，由调用方决定去哪儿。
+func (s *Server) homePlugin() (string, bool) {
+	if id, ok := landingPlugin(strings.TrimSpace(s.info.Landing)); ok && s.pageReady(id) {
+		return id, true
+	}
+	return s.firstPage()
+}
+
+// gatewayHref 是某个插件在壳内那一页的地址。插件页是同一页，靠 ?plugin=
+// 区分是谁——一套代码，不按插件各画一套。
+func gatewayHref(id string) string {
+	return "/p/" + web.PageGateway + "?plugin=" + url.QueryEscape(id)
+}
+
+// pageNav 给每个自带界面的插件补一格侧栏入口，指向壳内的插件页。
+// 插件此刻没在跑就先藏起来：侧栏不留点了只有 502 的格子；前端拿到状态后
+// 自己放出来，插件一起来就看得见，不必刷新整页。
+func (s *Server) pageNav(lang, active string) []web.NavItem {
+	ids := s.pagePlugins()
+	out := make([]web.NavItem, 0, len(ids))
+	for _, id := range ids {
+		ready := s.pluginHTTPPort(id) != 0
+		label, key := s.pluginLabel(lang, id)
+		out = append(out, web.NavItem{
+			ID: web.PageGateway, Href: gatewayHref(id),
+			Label: label, Icon: "▣", I18nKey: key,
+			PluginID: id, Disabled: !ready, Hidden: !ready, Active: id == active,
+		})
+	}
+	return out
 }
 
 // pluginLabel 是插件在界面上的名字。先看清单：那是作者给这个插件起的名字，
@@ -598,23 +657,31 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	if title == "nav."+id {
 		title = s.info.Name
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
 	// 页面数据只有设置页与插件页需要：设置区块由内核注册、产品与插件追加；
-	// 插件页要的是它该嵌哪个插件的路径。
+	// 插件页要知道它该嵌哪个插件的路径。
 	var data any
+	panel := ""
 	switch id {
 	case web.PageSettings:
 		data = s.settings.Page()
 	case web.PageGateway:
-		pid, ok := landingPlugin(strings.TrimSpace(s.info.Landing))
-		if !ok || s.pluginHTTPPort(pid) == 0 {
-			http.Error(w, "插件未运行", http.StatusServiceUnavailable)
+		pid := strings.TrimSpace(r.URL.Query().Get("plugin"))
+		if pid == "" {
+			if homeID, ok := s.homePlugin(); ok {
+				pid = homeID
+			}
+		}
+		if !s.pageReady(pid) {
+			// 面板一个都看不了：空壳子没有意义，去日志页。
+			http.Redirect(w, r, "/p/"+web.PageLogs, http.StatusTemporaryRedirect)
 			return
 		}
 		title, _ = s.pluginLabel(lang, pid)
 		data = "/plugin/" + pid + "/"
+		panel = pid
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	if err := s.renderer.Render(w, web.Request{
 		PageID:  id,
 		Lang:    lang,
@@ -624,8 +691,8 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		Data:    data,
 		// 单语产品：设置页不显示语言选择，壳子也不做本地语言覆盖。
 		SingleLang: single,
-		// 首页指向插件时，侧栏补一个回得去的入口。
-		ExtraNav: s.landingNav(lang),
+		// 自带界面的插件各占侧栏一格，指向壳内那一页。
+		ExtraNav: s.pageNav(lang, panel),
 		// 插件菜单栏/状态栏：谁声明谁出现在这两条栏上，都没声明就都不画。
 		MenusLeft:   s.menus(plugin.SideLeft),
 		MenusRight:  s.menus(plugin.SideRight),
@@ -659,10 +726,10 @@ type Status struct {
 	AdminListen string        `json:"admin_listen"`
 	Modules     []string      `json:"modules"`
 	Plugins     PluginSummary `json:"plugins"`
-	// Landing 说明首页指向的插件现在能不能去：侧栏那一项据此开关。
-	Landing   LandingState `json:"landing"`
-	Downloads DownSummary  `json:"downloads"`
-	Protected ProtSummary  `json:"protected"`
+	// Pages 是自带界面的插件此刻能不能看：侧栏入口据此即开即关。
+	Pages     []PageState `json:"pages"`
+	Downloads DownSummary `json:"downloads"`
+	Protected ProtSummary `json:"protected"`
 	// Notifications 只带未读与级别计数：顶栏角标靠它，列表另外拉。
 	Notifications notify.Summary `json:"notifications"`
 	Warning       string         `json:"warning"`
@@ -677,8 +744,8 @@ type PluginSummary struct {
 	Root      string `json:"root"`
 }
 
-// LandingState 是首页指向插件的可用性：Plugin 为空表示首页不是插件。
-type LandingState struct {
+// PageState 是某个插件界面的可用性：Ready 为假表示它现在没有页面可看。
+type PageState struct {
 	Plugin string `json:"plugin"`
 	Ready  bool   `json:"ready"`
 }
@@ -747,10 +814,9 @@ func (s *Server) status() Status {
 			}
 		}
 	}
-	// 首页指向插件时给出它的可用性：侧栏那一项要能跟着插件启停即时开关。
-	if id, ok := landingPlugin(strings.TrimSpace(s.info.Landing)); ok {
-		st.Landing.Plugin = id
-		st.Landing.Ready = s.pluginHTTPPort(id) != 0
+	// 自带界面的插件各报一次可用性：侧栏入口要能跟着插件启停即时开关。
+	for _, id := range s.pagePlugins() {
+		st.Pages = append(st.Pages, PageState{Plugin: id, Ready: s.pluginHTTPPort(id) != 0})
 	}
 	if s.dl != nil {
 		st.Downloads.Root = s.dl.Root()

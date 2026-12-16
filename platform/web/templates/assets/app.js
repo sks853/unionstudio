@@ -1969,13 +1969,18 @@
     toggleChip('chip-downloads', !!st.downloads);
     setText('chip-plugins', (p.enabled || 0) + '/' + (p.total || 0));
     setText('chip-downloads', d.running || 0);
-    // 插件入口跟着插件启停走：停掉就立刻置灰，起来就立刻可用。
-    // 侧栏是服务端渲染的，不在这里纠正，用户得刷新整页才看得到变化。
-    var landing = st.landing || {};
+    // 插件入口跟着插件启停走：有页面就出现，停掉立刻收起来。
+    // 侧栏是服务端渲染的，这里按状态即时开关，不必刷新整页。
+    var pages = st.pages || [];
+    var live = {};
+    for (var i = 0; i < pages.length; i++) {
+      if (pages[i] && pages[i].ready) live[pages[i].plugin] = true;
+    }
     var plugNav = document.querySelectorAll('#nav [data-plug]');
     for (var k = 0; k < plugNav.length; k++) {
       var navId = plugNav[k].getAttribute('data-plug');
-      var navReady = landing.plugin === navId && landing.ready;
+      var navReady = !!live[navId];
+      plugNav[k].hidden = !navReady;
       plugNav[k].classList.toggle('nav-off', !navReady);
       if (navReady) plugNav[k].removeAttribute('aria-disabled');
       else plugNav[k].setAttribute('aria-disabled', 'true');

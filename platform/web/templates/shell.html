@@ -40,7 +40,7 @@
       </div>
 
       <nav id="nav" aria-label="navigation">
-        {{range .Nav}}<a class="nav-item{{if .Active}} active{{end}}{{if .Disabled}} nav-off{{end}}" href="{{.Href}}" data-page="{{.ID}}"{{if .PluginID}} data-plug="{{.PluginID}}"{{end}}{{if .Disabled}} aria-disabled="true"{{end}}><span class="ico" aria-hidden="true">{{.Icon}}</span><span{{if .I18nKey}} data-i18n="{{.I18nKey}}"{{end}}>{{.Label}}</span></a>{{end}}
+        {{range .Nav}}<a class="nav-item{{if .Active}} active{{end}}{{if .Disabled}} nav-off{{end}}" href="{{.Href}}" data-page="{{.ID}}"{{if .PluginID}} data-plug="{{.PluginID}}"{{end}}{{if .Disabled}} aria-disabled="true"{{end}}{{if .Hidden}} hidden{{end}}><span class="ico" aria-hidden="true">{{.Icon}}</span><span{{if .I18nKey}} data-i18n="{{.I18nKey}}"{{end}}>{{.Label}}</span></a>{{end}}
       </nav>
 
       <div class="side-foot">
