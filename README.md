@@ -6,12 +6,12 @@ UnionStudio 是平台内核：只提供平台能力（配置、插件、下载�
 
 本仓库（Go 模块 `unionstudio`）只包含内核：`platform/*` 与 `cmd/unionstudio`。内核不认识任何业务名词，不内置上游、模型、网关之类的业务配置面。
 
-一个产品由「内核 + 插件集」组成：
+产品是跑在内核上的完整程序，插件只是它的业务实现方式，不等于一组插件：
 
-- `UnionStudioNode`（USN）：将来只作为转发插件，附带 `product.json` 与打包脚本，本身不携带内核代码。
-- `UnionStudioEngine`（USE）：将来只作为模型插件集。
+- `UnionStudioNode`（USN）：路由网关。页面与接口跑在平台上，附带 `product.json` 与打包脚本，自身不带内核代码。
+- `UnionStudioEngine`（USE）：本机模型推理服务。模型库扫描、实例托管、下载中心、OpenAI 兼容入口，自带界面与运行时。
 
-本轮交付不改动 USN/USE 的代码，文档中对二者只作定位说明。
+USE 目前仍是独立实现，迁到内核属于后续工作，不改变它的定位。
 
 ## 内核提供的能力
 
