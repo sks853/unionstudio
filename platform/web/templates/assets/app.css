@@ -95,6 +95,11 @@ body::before {
   background: linear-gradient(135deg, #4c8dff, #3ddc84 130%);
   box-shadow: 0 4px 14px rgba(76, 141, 255, .35);
 }
+/* 配了产品图标就显示图标本身，和浏览器标签上是同一张，不另画一套。 */
+img.mark {
+  display: block; object-fit: contain; background: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .32);
+}
 .brand h1 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .2px; line-height: 1.2; }
 
 .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }

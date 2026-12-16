@@ -132,6 +132,8 @@ type View struct {
 	Icon    htmltmpl.URL
 	PageID  string
 	Product string
+	// Mark 是没有配置产品图标时的兜底标记，从产品名取两个字母。
+	Mark    string
 	Version string
 	Lang    string
 	Nav     []NavItem
@@ -484,6 +486,7 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		Icon:          htmltmpl.URL(strings.TrimSpace(req.Icon)),
 		PageID:        req.PageID,
 		Product:       req.Product,
+		Mark:          markOf(req.Product),
 		Version:       req.Version,
 		Lang:          req.Lang,
 		Nav:           nav,
@@ -501,6 +504,38 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		return fmt.Errorf("渲染模板骨架失败: %w", err)
 	}
 	return nil
+}
+
+// markOf 从产品名取一个两字标记：多词取各词首字母，单词取前两个字母。
+// 只在没配产品图标时用；配了图标就显示图标本身。
+func markOf(name string) string {
+	var words []string
+	var b strings.Builder
+	flush := func() {
+		if b.Len() > 0 {
+			words = append(words, strings.ToUpper(b.String()))
+			b.Reset()
+		}
+	}
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			continue
+		}
+		flush()
+	}
+	flush()
+	switch len(words) {
+	case 0:
+		return ""
+	case 1:
+		if rs := []rune(words[0]); len(rs) > 2 {
+			return string(rs[:2])
+		}
+		return words[0]
+	default:
+		return string([]rune(words[0])[:1]) + string([]rune(words[1])[:1])
+	}
 }
 
 // nav 生成侧栏。每个页面都走 /p/<id>：根路径属于首页，

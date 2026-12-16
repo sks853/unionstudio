@@ -25,6 +25,18 @@
 
 - README「平台内核与产品」改正 USN/USE 的定位：二者都是跑在平台上的完整产品，不是「转发插件」「模型插件集」；USE 写清现有的模型库、实例托管、下载中心与 OpenAI 兼容入口，并注明它目前仍是独立实现、迁到内核属后续工作。
 
+## [0.9.31] - 2026-12-16
+
+侧栏品牌位显示产品自己的图标，不再固定写内核的 `US`。
+
+### 变更
+
+- 壳子左上角的标记改为取 `product.icon`，与浏览器标签上是同一张图；没配 `icon` 时按产品名取两个字母兜底（`markOf`，`platform/web/web.go`）。此前这一格写死 `US`，UnionStudio Designer、UnionStudioNode 的产品页上也是一枚 `US`，跟标签页里的图标对不上（`platform/web/templates/shell.html`、`assets/app.css`）。
+
+### 文档
+
+- `docs/configuration.md` 写明 `icon` 同时用于标签、书签与侧栏品牌位，以及没配图标时的兜底规则。
+
 ## [0.9.30] - 2026-12-16
 
 行为变更补版本：日志级别口径归一、插件构建入口去重、界面与文案清理。
