@@ -13,7 +13,7 @@
 ```json
 {
   "admin_listen": "127.0.0.1:8081",
-  "shared_dir": "D:\\workspace\\HDM\\code\\go\\.unionstudio",
+  "shared_dir": "D:\\UnionStudio\\shared",
   "log": {
     "dir": "logs",
     "max_size_mb": 0,
