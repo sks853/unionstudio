@@ -118,6 +118,18 @@ func (s *Server) handlePluginProxy(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLicense(w, id) {
 		return
 	}
+	// 首页那个插件的界面只在壳子里出现，不是能单独打开的站点。地址栏直接
+	// 敲 /plugin/<id>/ 属于"绕开壳子自己开一页"，拽回壳内那一页；iframe
+	// 拿到的 Sec-Fetch-Dest 是 iframe，照常放行。接口（fetch/XHR）不是
+	// document，不受影响。
+	if r.Header.Get("Sec-Fetch-Dest") == "document" {
+		if pid, ok := landingPlugin(strings.TrimSpace(s.info.Landing)); ok && pid == id {
+			if tail := strings.TrimPrefix(rest, id); tail == "" || tail == "/" {
+				http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
+				return
+			}
+		}
+	}
 	port := s.pluginHTTPPort(id)
 	if port == 0 {
 		writeErr(w, http.StatusBadGateway, "plugin_down",
