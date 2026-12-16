@@ -19,6 +19,12 @@ import (
 	"unionstudio/platform/plugin/buildx"
 )
 
+// 由构建脚本通过 -ldflags 注入，与内核主程序同一套变量名；源码里保持可运行的占位值。
+var (
+	version = "dev"
+	commit  = "none"
+)
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "usbuild: "+err.Error())
@@ -28,12 +34,18 @@ func main() {
 
 func run() error {
 	var (
-		dir   = flag.String("dir", ".", "插件单元目录（含 plugin.json 与入口源码）")
-		out   = flag.String("out", "", "产物目录；留空写到 <dir>/dist")
-		goBin = flag.String("go", "", "go 可执行文件；留空用 PATH 里的 go")
-		mkZip = flag.Bool("zip", false, "同时打一个平台能直接安装的 zip")
+		dir     = flag.String("dir", ".", "插件单元目录（含 plugin.json 与入口源码）")
+		out     = flag.String("out", "", "产物目录；留空写到 <dir>/dist")
+		goBin   = flag.String("go", "", "go 可执行文件；留空用 PATH 里的 go")
+		mkZip   = flag.Bool("zip", false, "同时打一个平台能直接安装的 zip")
+		showVer = flag.Bool("version", false, "打印版本并退出")
 	)
 	flag.Parse()
+
+	if *showVer {
+		fmt.Printf("usbuild %s\ncommit: %s\n", version, commit)
+		return nil
+	}
 
 	unitDir, err := filepath.Abs(*dir)
 	if err != nil {

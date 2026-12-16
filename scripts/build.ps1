@@ -32,7 +32,7 @@ try {
 
     # 插件构建器与内核一同产出：插件只能借它编译，以前是手工 go build 出来的，
     # 结果散落到仓库根目录。放这里的理由与内核一致——同一个产物目录。
-    go build -trimpath -ldflags "-s -w" -o "$OutDir/usbuild.exe" ./cmd/usbuild
+    go build -trimpath -ldflags "-s -w -X main.version=$version -X main.commit=$commit" -o "$OutDir/usbuild.exe" ./cmd/usbuild
     if ($LASTEXITCODE -ne 0) { throw "构建 usbuild 失败" }
     $usize = [math]::Round((Get-Item "$OutDir/usbuild.exe").Length / 1MB, 2)
     Write-Host "完成: $OutDir/usbuild.exe  ($usize MB)"
