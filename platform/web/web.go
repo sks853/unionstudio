@@ -54,6 +54,9 @@ type Page struct {
 	FS       fs.FS
 	// Prefix 是片段所在子目录，配合 FS 使用，例如 "templates"。
 	Prefix string
+	// HideNav 表示这一页可以打开，但不进常规导航。只给壳内的空槽用：
+	// 它的侧栏入口由服务层按运行时状态单独补，插件没跑时要能置灰。
+	HideNav bool
 }
 
 // Builtins 返回平台自带的页面。Order 决定它在导航里的位置。
@@ -65,6 +68,10 @@ func Builtins() []Page {
 		{ID: PageLogs, LabelKey: "nav.logs", Order: 40, Template: "logs.html"},
 		{ID: PageSettings, LabelKey: "nav.settings", Order: 60, Template: "settings.html"},
 		{ID: PagePlugins, LabelKey: "nav.plugins", Order: 90, Template: "plugins.html"},
+		// 「插件页」是壳内的一个空槽：产品把首页指向某个插件时，插件页面
+		// 嵌在侧栏右边显示，而不是整页跳走换个界面。侧栏入口由服务层按
+		// 状态补（插件没起来要置灰），所以它自己不参与常规导航。
+		{ID: PageGateway, LabelKey: "nav.gateway", Icon: "⇄", Order: 0, Template: "gateway.html", HideNav: true},
 	}
 }
 
@@ -452,6 +459,9 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 func (r *Renderer) nav(active, lang string) []NavItem {
 	out := make([]NavItem, 0, len(r.metas))
 	for _, p := range r.metas {
+		if p.HideNav {
+			continue
+		}
 		// 文案优先字典，字典里没有就用产品给的直接文案，最后才是 id。
 		// 绝不把 key 当文案交给界面。
 		label := p.Label

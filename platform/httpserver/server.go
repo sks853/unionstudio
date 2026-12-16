@@ -422,9 +422,9 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw)
 }
 
-// handleHome 处理根路径：产品在配置里指定了首页（通常是插件反代入口）就
-// 跳过去，否则渲染内置面板。跳转而不是内嵌，是为了让插件的页面拿到自己的
-// 相对路径与资源，不必为「被谁套着」改写。
+// handleHome 处理根路径：产品在配置里指定了首页（通常是插件入口）就
+// 转到壳内的插件页，否则渲染内置面板。插件页是壳子里的一格，不是另一个
+// 站点——点进去侧栏还在，退得回来。
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	if l := strings.TrimSpace(s.info.Landing); l != "" && l != "/" {
 		// 首页通常指向某个插件。插件没在运行时跳过去只会得到 502，
@@ -433,10 +433,7 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 			s.handlePage(w, r)
 			return
 		}
-		if !strings.HasSuffix(l, "/") {
-			l += "/"
-		}
-		http.Redirect(w, r, l, http.StatusTemporaryRedirect)
+		http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
 		return
 	}
 	s.handlePage(w, r)
@@ -451,23 +448,28 @@ func (s *Server) landingNav(lang string) []web.NavItem {
 		return nil
 	}
 	ready := s.pluginHTTPPort(id) != 0
-	// 侧栏标签优先用字典：插件清单里的 name 只有作者写的那一种语言，
-	// 换语言后它不会跟着变，混在中文串里很扎眼。清单名只在没这条字典时兜底。
-	label, key := s.renderer.T(lang, "nav.gateway"), "nav.gateway"
-	if label == "nav.gateway" {
-		label, key = "", ""
-		if mf, ok := s.pm.Manifest(id); ok && mf != nil {
-			label = strings.TrimSpace(mf.Name)
-		}
-		if label == "" {
-			label = id
-		}
-	}
+	label, key := s.pluginLabel(lang, id)
 	return []web.NavItem{{
-		ID: web.PageGateway, Href: "/plugin/" + id + "/",
+		ID: web.PageGateway, Href: "/p/" + web.PageGateway,
 		Label: label, Icon: "⇄", I18nKey: key,
 		PluginID: id, Disabled: !ready,
 	}}
+}
+
+// pluginLabel 是插件在界面上的名字。先看清单：那是作者给这个插件起的名字，
+// 比字典里的通用词准（字典只有一个「网关」，套到具体插件上就说不清是谁）。
+// 清单没写名字才退到字典；字典也查不到就只剩 id。key 非空表示文案来自字典，
+// 前端切语言时要跟着换。
+func (s *Server) pluginLabel(lang, id string) (label, key string) {
+	if mf, ok := s.pm.Manifest(id); ok && mf != nil {
+		if name := strings.TrimSpace(mf.Name); name != "" {
+			return name, ""
+		}
+	}
+	if v := s.renderer.T(lang, "nav.gateway"); v != "nav.gateway" {
+		return v, "nav.gateway"
+	}
+	return id, ""
 }
 
 // landingPlugin 从 "/plugin/<id>/..." 里取出插件 id。
@@ -511,10 +513,20 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	// 页面数据只有设置页需要：区块由内核注册、产品与插件追加，平台负责画。
+	// 页面数据只有设置页与插件页需要：设置区块由内核注册、产品与插件追加；
+	// 插件页要的是它该嵌哪个插件的路径。
 	var data any
-	if id == web.PageSettings {
+	switch id {
+	case web.PageSettings:
 		data = s.settings.Page()
+	case web.PageGateway:
+		pid, ok := landingPlugin(strings.TrimSpace(s.info.Landing))
+		if !ok || s.pluginHTTPPort(pid) == 0 {
+			http.Error(w, "插件未运行", http.StatusServiceUnavailable)
+			return
+		}
+		title, _ = s.pluginLabel(lang, pid)
+		data = "/plugin/" + pid + "/"
 	}
 	if err := s.renderer.Render(w, web.Request{
 		PageID:  id,
