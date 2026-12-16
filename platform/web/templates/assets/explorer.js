@@ -343,7 +343,7 @@ var SVG_DIR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6c0-.
 
     // ---------- 选择器的树：盘符为根，按路径逐级展开 ----------
 
-    // 'D:\code' → ['D:\', 'D:\workspace', 'D:\code']
+    // 'D:\code\demo' → ['D:\', 'D:\code', 'D:\code\demo']
     function chainOf(p) {
       var s = String(p || '');
       if (!s) return [];
