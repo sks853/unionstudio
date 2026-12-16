@@ -141,8 +141,6 @@ type View struct {
 	Scripts []string
 	// ShowDownloads 决定左下角的下载入口在不在：没有下载能力的产物不该显示它。
 	ShowDownloads bool
-	// SingleLang 表示产品只有一种语言：壳子不按本地偏好改语言，设置页也没有语言项。
-	SingleLang bool
 	// MenusLeft / MenusRight 是插件菜单栏的左右两段，都为空时整条栏不画。
 	MenusLeft  []MenuGroup
 	MenusRight []MenuGroup
@@ -155,12 +153,11 @@ type View struct {
 
 // pageView 是片段看到的数据。
 type pageView struct {
-	Title      string
-	Product    string
-	Version    string
-	Lang       string
-	SingleLang bool
-	Data       any
+	Title   string
+	Product string
+	Version string
+	Lang    string
+	Data    any
 }
 
 // Request 是一次页面渲染请求。
@@ -178,9 +175,7 @@ type Request struct {
 	Data any
 	// HideDownloads 给没有下载能力的产物用：壳子连入口带浮层都不渲染。
 	HideDownloads bool
-	// SingleLang 给只有一种语言的产品用：壳子不按本地偏好跳语言，
 	// 设置页也不显示语言选择——切了也没东西可切。
-	SingleLang bool
 	// ExtraNav 是产品额外要挂进侧栏的入口（组合产品把首页指到插件页，
 	// 侧栏就得有回去的入口，否则从控制台进得去、出不来）。
 	ExtraNav []NavItem
@@ -456,12 +451,11 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 	}
 	var frag bytes.Buffer
 	data := pageView{
-		Title:      req.Title,
-		Product:    req.Product,
-		Version:    req.Version,
-		Lang:       req.Lang,
-		SingleLang: req.SingleLang,
-		Data:       req.Data,
+		Title:   req.Title,
+		Product: req.Product,
+		Version: req.Version,
+		Lang:    req.Lang,
+		Data:    req.Data,
 	}
 	if err := t.Execute(&frag, data); err != nil {
 		return fmt.Errorf("渲染页面 %s 失败: %w", req.PageID, err)
@@ -496,7 +490,6 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 		Styles:        append([]string(nil), r.styles...),
 		Scripts:       append([]string(nil), r.scripts...),
 		ShowDownloads: !req.HideDownloads,
-		SingleLang:    req.SingleLang,
 		MenusLeft:     req.MenusLeft,
 		MenusRight:    req.MenusRight,
 		StatusLeft:    req.StatusLeft,

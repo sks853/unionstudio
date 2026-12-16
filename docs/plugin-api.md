@@ -28,6 +28,7 @@
 | `US_SHARED_DIR` | 插件共享数据目录 `<shared>/<id>`，跨实例可见 |
 | `US_CONFIG_FILE` | 本实例配置文件绝对路径 `<instance>/config/<id>.json`，扁平 `{"key":"value"}`，平台在每次调用/启动前按合并值写入 |
 | `US_PLUGINS_DIR` | 全局插件池只读目录 `<shared>/plugins` |
+| `US_LANG` | 当前界面语言（`zh`/`en`/`ru`/`fr`/`de`/`ja`/`ko`），启动时注入 |
 | `US_PORT_<NAME>` | 端口值，`<NAME>` 为清单端口名大写、`-` 转 `_`；插件只能读，不能自选端口 |
 
 清单声明的参数另外通过 `HUB_CFG_<KEY>`（键名大写）逐项注入，整包 JSON 放在 `HUB_CONFIG`；清单里有名为 `token` 的键时，额外注入 `HUB_TOKEN`。只注入清单声明过的键。
@@ -151,8 +152,11 @@
 | `download.cancel` | `id` | 取消一个下载任务 |
 | `plugin.set_enabled` | `id`, `enabled` | 改其它插件启停；必须声明 `plugin.admin` 能力 |
 | `plugin.remove` | `id` | 移除其它插件；必须声明 `plugin.admin` 能力；受保护项回 `PROTECTED` |
+| `i18n.get` | 无 | 回 `{lang, languages}`：当前界面语言与本实例可选的七种语言 |
 
 未注册的方法回 `UNSUPPORTED`。平台错误码：`UNSUPPORTED` / `BAD_PARAMS` / `NOT_FOUND` / `RATE_LIMITED` / `FORBIDDEN` / `PROTECTED` / `INTERNAL`。
+
+界面语言是平台固定能力：语言选择器在每个产品的设置页都在，不会因为某个产品只写中文而消失。插件可以不翻译，平台按中文兜底显示，但语言值始终可读——启动时看 `US_LANG`，运行中看反代头 `X-UnionStudio-Lang`，或调 `i18n.get` 取最新值。三者在同一次切换后一致：切换语言即落盘为实例语言，之后的请求都带新值。
 
 ## 5. Go SDK
 

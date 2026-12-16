@@ -84,10 +84,6 @@ type Info struct {
 	// 内核不替哪个产品预设一套。
 	Tab  string
 	Icon string
-	// Lang 是产品唯一支持的语言。填了就按它渲染整个控制台，不再看浏览器
-	// Accept-Language：界面文案全在页面里定稿（只有中文）的产品，若跟着浏览器
-	// 协商，就会壳子是英文、正文是中文，看着像英文模式。
-	Lang string
 }
 
 // Deps 是服务层的全部依赖，缺一项就关掉对应的一组接口。
@@ -652,17 +648,14 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "页面不存在: "+id, http.StatusNotFound)
 		return
 	}
-	lang := strings.TrimSpace(s.info.Lang)
-	single := lang != ""
-	if !single {
-		query := r.URL.Query().Get("lang")
-		lang = web.ResolveLang(query, s.st.Snapshot().Lang, r.Header.Get("Accept-Language"), s.renderer.Langs())
-		// 用户显式切过一次语言，就把它记成这台实例的语言：插件进程靠它
-		// 才知道该用哪种语言，浏览器关掉之后也得留下来。
-		if strings.TrimSpace(query) != "" && s.st.Snapshot().Lang != lang {
-			if err := s.st.SetLang(lang); err != nil {
-				s.logger.Printf("[语言] 保存失败: %v", err)
-			}
+	// 界面语言由实例配置决定：浏览器偏好只用来协商，选过一次就落盘，
+	// 插件进程靠它知道该用哪种语言。产品不能把语言钉死，否则插件与
+	// 后续换上的页面都没有可挑的语言。
+	query := r.URL.Query().Get("lang")
+	lang := web.ResolveLang(query, s.st.Snapshot().Lang, r.Header.Get("Accept-Language"), s.renderer.Langs())
+	if strings.TrimSpace(query) != "" && s.st.Snapshot().Lang != lang {
+		if err := s.st.SetLang(lang); err != nil {
+			s.logger.Printf("[语言] 保存失败: %v", err)
 		}
 	}
 	title := s.renderer.T(lang, "nav."+id)
@@ -704,8 +697,6 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		// 浏览器标签写产品名 + 页面名，图标取产品配置：同一浏览器开多个产品才分得清。
 		Tab:  s.tabName(),
 		Icon: strings.TrimSpace(s.info.Icon),
-		// 单语产品：设置页不显示语言选择，壳子也不做本地语言覆盖。
-		SingleLang: single,
 		// 自带界面的插件各占侧栏一格，指向壳内那一页。
 		ExtraNav: s.pageNav(lang, panel),
 		// 插件菜单栏/状态栏：谁声明谁出现在这两条栏上，都没声明就都不画。

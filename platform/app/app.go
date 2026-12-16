@@ -53,10 +53,6 @@ type Options struct {
 	Commit     string
 	BuildTime  string
 	ConfigPath string
-	// Lang 是产品唯一支持的语言（如 "zh"）。界面文案全在页面里定稿、
-	// 没有多语言版本的产品要填它：否则浏览器 Accept-Language 是英文时，
-	// 就会出现壳子英文、正文中文的割裂。留空表示按请求协商。
-	Lang string
 
 	// Modules 是产品注册的路由与后台服务。
 	Modules []httpserver.Module
@@ -256,11 +252,8 @@ func New(opts Options) (*App, error) {
 
 	// 语言管理器：浏览器偏好因人而异，插件进程看不到；实例语言落盘在配置里，
 	// 这里把它作为唯一答案交出去——插件启动时进 US_LANG，运行中靠 i18n.get 问。
-	// 单语产品钉死自己的语言，插件也就只可能拿到那一种。
+	// 语言是平台固定能力，产品不能把它钉成一种。
 	langNow := func() string {
-		if l := strings.TrimSpace(opts.Lang); l != "" {
-			return l
-		}
 		if l := strings.TrimSpace(st.Snapshot().Lang); l != "" {
 			return l
 		}
@@ -328,7 +321,6 @@ func New(opts Options) (*App, error) {
 		Hosts:         hosts,
 		Info: httpserver.Info{
 			Name: opts.Name, Version: opts.Version, Commit: opts.Commit, Built: opts.BuildTime,
-			Lang: strings.TrimSpace(opts.Lang),
 			// 产品首页由组合工程在配置里指定（通常是插件反代入口），留空按内置面板。
 			Landing: strings.TrimSpace(cfg.Product.Landing),
 			// 标签文字与图标同样是产品级配置：同一浏览器开多个产品时才分得清。

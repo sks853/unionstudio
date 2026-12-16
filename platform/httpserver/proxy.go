@@ -136,8 +136,8 @@ func (s *Server) handlePluginProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	// 反代是插件页面与接口的实际入口：每次请求都带上控制台当前语言，
 	// 常驻插件不用重启也能按语言响应。环境变量只是启动时的那一份快照。
-	lang := strings.TrimSpace(s.info.Lang)
-	if lang == "" && s.st != nil {
+	lang := ""
+	if s.st != nil {
 		lang = strings.TrimSpace(s.st.Snapshot().Lang)
 	}
 	if lang == "" {

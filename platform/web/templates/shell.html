@@ -21,7 +21,7 @@
       } catch (_) { /* 隐身模式忽略 */ }
       try {
         var lang = localStorage.getItem('us.lang');
-        if (!{{.SingleLang}} && lang && lang !== '{{.Lang}}' && location.search.indexOf('lang=') < 0) {
+        if (lang && lang !== '{{.Lang}}' && location.search.indexOf('lang=') < 0) {
           var u = new URL(location.href);
           u.searchParams.set('lang', lang);
           location.replace(u.toString());
@@ -144,7 +144,6 @@
   <script>
     window.__i18n = {{.I18nJSON}};
     window.__lang = "{{.Lang}}";
-    window.__singleLang = {{.SingleLang}};
     window.__product = "{{.Product}}";
   </script>
   <!-- 资源地址带上版本号：升级后浏览器不会再拿旧脚本，省得改完看不到效果。 -->

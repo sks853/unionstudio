@@ -16,6 +16,9 @@
 
 ### 变更
 
+- 界面语言回归平台固定能力：删掉「产品只有一种语言」的单语机制（`Options.Lang`、`Info.Lang`、`web.SingleLang`），设置页的语言项与壳子的语言跳转对所有产品恒定生效，产品不能把语言钉死。插件仍可只写中文，由平台兜底，但语言值（`US_LANG`、`X-UnionStudio-Lang`、`i18n.get`）始终可读（`platform/app/app.go`、`platform/httpserver/{server.go,proxy.go}`、`platform/web/{web.go,templates/shell.html,templates/pages/settings.html}`）。
+- `docs/plugin-api.md` 补 `US_LANG` 与 `i18n.get`，写明界面语言的提供方与插件侧读取方式。
+
 - `usbuild` 支持 `-version`：插件构建器与内核用同一套版本与提交变量，构建脚本一并注入。此前它只带 `-s -w`，无法自报版本，出问题时只能靠文件时间和大小猜它是哪一版（`cmd/usbuild/main.go`、`scripts/build.ps1`）。
 
 ## [0.9.30] - 2026-12-16

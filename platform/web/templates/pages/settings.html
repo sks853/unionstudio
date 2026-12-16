@@ -20,14 +20,12 @@
         </div>
       </div>
     </section>
-    {{if not $.SingleLang}}
     <section>
       <h2><span class="title" data-i18n="settings.language"></span></h2>
       <div class="formv">
         <div><select id="st-lang"></select></div>
       </div>
     </section>
-    {{end}}
   </div>
   <div class="pcol">
     {{range .Right}}{{template "set.section" .}}{{end}}
