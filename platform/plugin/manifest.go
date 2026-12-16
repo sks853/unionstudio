@@ -521,7 +521,7 @@ func normalizeService(m *Manifest) error {
 				return ""
 			}(),
 			Placeholder: "例如 8082",
-			Hint:        "由用户设置，平台检测占用；插件不从命令行自选端口",
+			Hint:        "在这里填端口，平台检测占用；插件不自选端口",
 		})
 	}
 	m.Config = normalizeFields(m.Config)

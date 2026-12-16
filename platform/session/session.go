@@ -274,7 +274,7 @@ button{height:36px;border:0;border-radius:8px;background:#2f81f7;color:#fff;font
 p{margin:0;min-height:18px;color:#f85149;font-size:12px}
 </style></head><body>
 <form id="f"><h1>%s</h1>
-<label>用户名<input id="u" autocomplete="username" autofocus></label>
+<label>账号<input id="u" autocomplete="username" autofocus></label>
 <label>密码<input id="p" type="password" autocomplete="current-password"></label>
 <button type="submit">登录</button><p id="e"></p></form>
 <script>

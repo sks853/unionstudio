@@ -93,7 +93,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !s.sessions.Verify(in.User, in.Password) {
 		// 不区分「用户名不存在」与「密码错」：这类工具没有防枚举的必要，
 		// 但统一话术能少一条可被试探的信息。
-		writeErr(w, http.StatusUnauthorized, "bad_credentials", "用户名或密码不正确")
+		writeErr(w, http.StatusUnauthorized, "bad_credentials", "账号或密码不正确")
 		return
 	}
 	token, exp := s.sessions.Issue(strings.TrimSpace(in.User))

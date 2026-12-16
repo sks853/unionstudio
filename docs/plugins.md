@@ -23,7 +23,7 @@
 | `description` | string | 否 | 说明 |
 | `kind` | string | 否 | `oneshot`（缺省）/ `service` |
 | `container` | string | 否 | 归属分组，缺省 `hub` |
-| `ui` | object | 否 | `mode`：`declarative`（缺省）/ `custom`；`layout`：页面归属 |
+| `ui` | object | 否 | `mode`：`declarative`（缺省）/ `custom`；`layout`：页面归属；`menus` / `status`：插件菜单栏与状态栏，见 [plugin-api.md](plugin-api.md) 第 7 节 |
 | `entry` | string | `service` 必填 | 包内相对路径；不能是绝对路径、盘符路径或含 `..` 段；落盘后必须真实存在且不是目录 |
 | `args` | string[] | 否 | 启动参数，空项丢弃 |
 | `timeout_sec` | number | 否 | 单次调用超时，1..600，缺省 30 |
@@ -57,7 +57,7 @@
 | `default` | number | 建议端口，0..65535；仅作提示，不自动分配 |
 | `protocol` | string | `http`（缺省）/ `tcp`（裸 TCP 转发） |
 
-平台为每个端口自动生成一个配置项 `port_<name>`：`scope=instance`、`type=number`，由用户在插件页面填写。
+平台为每个端口自动生成一个配置项 `port_<name>`：`scope=instance`、`type=number`，在插件页面填写。
 
 ### 2.4 挂载（`service.mounts`）与心跳
 
@@ -171,7 +171,7 @@ multipart 字段 `file` 为 zip。流程：校验包内 `id` 与目标一致、�
 
 ## 6. 端口
 
-平台不自动分配端口：由用户在插件页面填写 `port_<name>`，平台在保存时与启动前各检测一次占用。
+平台不自动分配端口：`port_<name>` 在插件页面填，平台在保存时与启动前各检测一次占用。
 
 - 端口已被占用时提示形如：`端口 8082 已被 <进程名>(PID) 占用，建议改用 8083。请在插件页面把 port_xxx 改成别的端口`。
 - 端口未填写时提示：`未配置端口 <标签>（port_xxx）：请在插件页面里填写后重试`。
@@ -179,7 +179,7 @@ multipart 字段 `file` 为 zip。流程：校验包内 `id` 与目标一致、�
 
 ## 7. 反代
 
-- 控制台 `GET /plugin/<id>/*` 反代到该插件的第一个 `http` 端口；插件没起或没有 http 端口时返回 `502`，错误体 `{"error":{"code":"plugin_down","message":"插件 xxx 没有在运行或没有 http 端口：先在插件页启动它"}}`。
+- 控制台 `GET /plugin/<id>/*` 反代到该插件的第一个 `http` 端口；自带界面的插件在 `Sec-Fetch-Dest: document` 时 307 回壳内 `/p/gateway?plugin=<id>`；插件没起或没有 http 端口时返回 `502`，错误体 `{"error":{"code":"plugin_down","message":"插件 xxx 没有在运行或没有 http 端口：先在插件页启动它"}}`。
 - 挂载按 `mounts[]` 的 `path` 转发，全部与控制台同源；平台不提供第二个对外端口，产品若需要独立入口请自己开端口。
 - `protocol=tcp` 的端口走裸 TCP 转发，不走 HTTP 反代。
 
@@ -189,8 +189,8 @@ multipart 字段 `file` 为 zip。流程：校验包内 `id` 与目标一致、�
 - 探测：`service` 拉起常驻通道后问一次 `describe`；`oneshot` 起进程问一次 `describe`，取回展示名、版本与能力清单。
 - 能力门禁：`describe` 恒放行；其余操作必须在 `capabilities` 里声明；未声明任何能力的插件仅放行 `search`。
 - 插件自报 `offline` 后进入 20 秒冷却，冷却期内不重复探测。
-- 常驻插件连续异常退出上限 5 次，超过后停在 `failed`，由用户手动启动；心跳超时同样置为 `failed`。
+- 常驻插件连续异常退出上限 5 次，超过后停在 `failed`，在插件页面手动启动；心跳超时同样置为 `failed`。
 
 ## 9. 受保护插件
 
-受保护集合 = 编译期注入的 id ∪ 固化清单条目。三条路径都拦截：改配置文件、调管理接口、插件通过宿主回调停用 / 移除。受保护项不能停用、不能移除、不能被新包顶掉；界面锁住启停与移除按钮并显示平台方写下的原因。
+受保护集合 = 编译期注入的 id ∪ 固化清单条目。三条路径都拦截：改配置文件、调管理接口、插件通过回调停用 / 移除。受保护项不能停用、不能移除、不能被新包顶掉；界面锁住启停与移除按钮并显示平台方写下的原因。

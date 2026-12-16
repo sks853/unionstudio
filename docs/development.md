@@ -4,9 +4,9 @@
 
 ## 1. 工程布局
 
-- Go 模块名 `unionstudio`，`go 1.24`；版本号当前 `0.1.0`，唯一来源是根目录 `VERSION`。
+- Go 模块名 `unionstudio`，`go 1.24`；版本号唯一来源是根目录 `VERSION`（当前 `0.9.30`）。
 - `cmd/unionstudio` 只依赖 `platform/*`，不写业务装配；产品通过 `platform.Run` 传入自己的模块与页面。
-- `platform/` 内部分包：`config`、`plugin`（含 `sdk`）、`download`、`update`、`httpserver`、`web`、`host`、`auth`、`listen`、`logx`、`instancelock`、`relaunch`、`app`。
+- `platform/` 内部分包：`app`、`config`、`plugin`（含 `sdk`、`buildx`）、`download`、`update`、`httpserver`、`web`、`host`、`auth`、`session`、`license`、`listen`、`logx`、`notify`、`fspick`、`instancelock`、`relaunch`。
 - 更新包是叶子包：`platform/update` 只依赖标准库与 `platform/download`、`platform/relaunch`，不引用 `httpserver`、`app`、`plugin`。
 
 ## 2. 本地构建
@@ -72,7 +72,7 @@ go run ./cmd/updatesign verify -pub <公钥hex> -version 0.9.1 -sha256 <hex> -si
   - 改名在目标短暂占用时退避重试；两次改名都不可行（文件被锁 / 杀软锁定等）时，复制当前 exe 为 `update/updater.exe`，以看护参数 `--wait-pid` / `--replace` / `--new` 拉起，等主进程退出后再完成替换。
 - 新进程监听成功后由 `ConfirmHealthy()` 写 `update/ok`，清掉 `pending.json` 与 `exe.old`。
 - 宽限窗口 5 分钟；到期未确认健康，`RecoverOnStart()` 自动回滚到旧版本，记录原因「更新后未成功启动」，回滚不碰配置与数据目录。
-- 只做全量包；必须用户点确认才应用；通道目前只使用 `stable`；更新源只允许 `https`，除非配置 `allow_insecure`；低于当前版本的包默认拒绝降级，显式确认后才允许，降级同样验签。
+- 只做全量包；必须点确认才应用；通道目前只使用 `stable`；更新源只允许 `https`，除非配置 `allow_insecure`；低于当前版本的包默认拒绝降级，显式确认后才允许，降级同样验签。
 
 更新清单（`update.json`）格式：
 
@@ -102,7 +102,7 @@ release 另有可选字段 `min_platform`（要求的最低平台版本）；`as
 
 ## 5. 目录与共享根
 
-- 共享根固定为 `D:\code\code\go\.unionstudio`，不在任何 git 仓库内。
+- 共享根默认 `<主目录>/.unionstudio/shared`，可用配置 `shared_dir` 或环境变量 `US_SHARED_DIR` 覆盖；不放在任何 git 仓库内。
 - 构建产物只留在 `bin/`；测试后立即清理临时进程与临时文件，还原被改动的配置与环境变量。
 
 ## 6. 阶段一出口条件
@@ -113,10 +113,10 @@ release 另有可选字段 `min_platform`（要求的最低平台版本）；`as
 2. **空平台独立启动**：不带任何业务模块的内核可以独立启动，页面完整、接口可用。
 3. **插件全链路**：安装、握手、参数注入、调用、常驻生命周期、心跳判定、卸载整条链路可用。
 4. **通用下载**：单文件下载、sha256 校验、取消、断点续传、失败原因落盘均可用。
-5. **保护三条路径**：改配置、调管理接口、插件宿主回调三条路径都能拦住受保护项并给出原因。
-6. **UI 规范**：页面布局、文案与交互符合规范，无多余小字提示。
+5. **保护三条路径**：改配置、调管理接口、插件回调三条路径都能拦住受保护项并给出原因。
+6. **UI 规范**：页面布局、文案与交互符合规范；没有解释平台内部规则的说明小字，没有点了就报错的按钮。
 7. **文档一致**：本文档与代码中的字段、接口、环境变量逐项一致。
-8. **版本与产物**：版本号 `0.1.0`，工作区提交干净，构建产物只出现在 `bin/`。
+8. **版本与产物**：版本号取 `VERSION`，工作区提交干净，构建产物只出现在 `bin/`。
 9. **更新与回滚**：能从 `0.1.0` 更新到 `0.1.1` 并成功回滚一次；升级方向与回滚方向都要有截图或命令输出为证。
 
 ### 本机验收记录

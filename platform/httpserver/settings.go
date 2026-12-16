@@ -77,7 +77,7 @@ func (s *Server) logSection() web.Section {
 		TitleKey: "settings.log_section",
 		Column:   1,
 		Fields: []web.Field{
-			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), HintKey: "settings.log.level_hint", Options: []web.Option{
+			{Key: "level", LabelKey: "settings.log.level", Kind: web.KindSelect, Value: levelOf(cfg.Log.Level), Options: []web.Option{
 				{Value: "debug", LabelKey: "settings.log.level_debug"},
 				{Value: "info", LabelKey: "settings.log.level_info"},
 				{Value: "warn", LabelKey: "settings.log.level_warn"},

@@ -88,9 +88,9 @@
 | `data` | raw | 自定义载荷 |
 | `models` / `files` / `detail` / `siblings` / `url` / `headers` / `size` / `total` / `logo` | raw | 内置操作对应的载荷，平台透传不解释内部结构 |
 
-### 3.3 宿主调用帧（插件 → 平台，`stdout` 一行）
+### 3.3 平台回调帧（插件 → 平台，`stdout` 一行）
 
-插件需要回调宿主时输出一行带非空 `host` 字段的帧：
+插件需要回调平台方法时输出一行带非空 `host` 字段的帧：
 
 ```json
 {"v":1,"id":"h1","host":"log.write","params":{"level":"info","msg":"probe 完成"}}
@@ -98,12 +98,12 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `v` | number | 宿主帧版本，固定 `1` |
+| `v` | number | 回调帧版本，固定 `1` |
 | `id` | string | 本次调用的序号标识 |
-| `host` | string | 宿主方法名，见第 4 节 |
+| `host` | string | 平台方法名，见第 4 节 |
 | `params` | raw | 方法参数对象 |
 
-### 3.4 宿主回复帧（平台 → 插件，`stdin` 一行）
+### 3.4 平台回复帧（平台 → 插件，`stdin` 一行）
 
 ```json
 {"v":1,"id":"h1","ok":true,"result":{}}
@@ -111,8 +111,8 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `v` | number | 宿主帧版本，固定 `1` |
-| `id` | string | 回填宿主调用帧的 `id` |
+| `v` | number | 回调帧版本，固定 `1` |
+| `id` | string | 回填回调帧的 `id` |
 | `ok` | bool | 调用是否成功 |
 | `result` | raw | 成功结果 |
 | `error` | object | 失败时为 `{"code","message","retry","retry_after"}` |
@@ -136,11 +136,11 @@
 
 - 单行 16 MB；`oneshot` 单次调用 `stdout` 总量 64 MB；stderr 保留前 64 KB。
 
-## 4. 宿主方法清单
+## 4. 平台方法清单
 
 | 方法 | 参数 | 说明 |
 | --- | --- | --- |
-| `log.write` | `level`, `msg`, 可选 `fields` | 写宿主日志；凭据类字段名自动打码 |
+| `log.write` | `level`, `msg`, 可选 `fields` | 写平台日志；凭据类字段名自动打码 |
 | `notify` | `level`, `text` | 发一条通知；每分钟 10 条上限，超限回 `RATE_LIMITED` |
 | `progress.report` | `phase`, `done`, `total` | 上报最近一次进度，仅用于展示 |
 | `config.get` | 无 | 回传本清单声明参数的当前值 |
@@ -152,7 +152,7 @@
 | `plugin.set_enabled` | `id`, `enabled` | 改其它插件启停；必须声明 `plugin.admin` 能力 |
 | `plugin.remove` | `id` | 移除其它插件；必须声明 `plugin.admin` 能力；受保护项回 `PROTECTED` |
 
-未注册的方法回 `UNSUPPORTED`。宿主错误码：`UNSUPPORTED` / `BAD_PARAMS` / `NOT_FOUND` / `RATE_LIMITED` / `FORBIDDEN` / `PROTECTED` / `INTERNAL`。
+未注册的方法回 `UNSUPPORTED`。平台错误码：`UNSUPPORTED` / `BAD_PARAMS` / `NOT_FOUND` / `RATE_LIMITED` / `FORBIDDEN` / `PROTECTED` / `INTERNAL`。
 
 ## 5. Go SDK
 
@@ -162,30 +162,42 @@ SDK 位于 `platform/plugin/sdk`，插件作者不用手写协议。
 
 | 函数 | 说明 |
 | --- | --- |
-| `sdk.Serve(handler)` | 一次性形态：握手、处理一条请求、写响应后退出 |
-| `sdk.ServeService(handler)` | 常驻形态：握手、常驻循环、自动心跳 |
-| `sdk.ServeIO(in, out, handler, mode)` | 可测试实现：可替换输入输出，返回退出码；`mode` 为 `oneshot` / `service` |
+| `sdk.Run(p Plugin)` | 一次性形态：握手 → 逐条处理请求 → 退出 |
+| `sdk.RunService(p Plugin)` | 常驻形态：握手 → `Start` → 常驻循环并自动心跳 → `Stop` |
+| `sdk.Serve(h Handler)` / `sdk.ServeService(h Handler)` | 只要一个处理函数的简写，等价于把函数包成插件对象 |
+| `sdk.ServeIO(in, out, h, mode)` | 可测试实现：替换输入输出，返回退出码；`mode` 为 `oneshot` / `service` |
 
-`handler` 类型为 `func(req plugin.Request, host *sdk.Host) plugin.Response`。
+`Handler` 类型为 `func(req plugin.Request, host *sdk.Host) plugin.Response`。
 
-### 5.2 `Host` 方法
+用设计器建工程时，入口文件由设计器生成并每次构建重写，里面就是 `sdk.Run` / `sdk.RunService`；作者不写 `main`，也不拼协议。
+
+### 5.2 插件对象
+
+| 接口 | 方法 | 说明 |
+| --- | --- | --- |
+| `Plugin` | `Handle(req, host) plugin.Response` | 必实现：每条请求调一次，返回值即响应帧 |
+| `Lifecycle` | `Create` / `Start` / `Stop` / `Destroy` / `Heartbeat` | 五个时态，按 create → start →（运行）→ stop → destroy 顺序调用 |
+| `Describer` | `Describe() plugin.Response` | 可选：实现后由 SDK 直接应答 `describe`，不必在 `Handle` 里分支 |
+| `Base` | 五个时态的空实现 | 嵌进插件结构体，只覆盖用得上的回调 |
+
+### 5.3 `Host` 方法
 
 | 方法 | 说明 |
 | --- | --- |
-| `host.Call(method, params)` | 调用一个宿主方法，返回 `result` 原文；30 秒等不到回复超时 |
+| `host.Call(method, params)` | 调用一个平台方法，返回 `result` 原文；30 秒等不到回复超时 |
 | `host.Log(level, msg)` | 等价 `log.write` |
 | `host.Notify(text)` | 等价 `notify` |
 | `host.Secret(key)` | 等价 `secret.get` |
 
-### 5.3 连接与作业计数
+### 5.4 连接与作业计数
 
 常驻插件在连接建立 / 关闭时调用 `sdk.ConnOpened()` / `sdk.ConnClosed()`，用 `sdk.SetJobs(n)` 设置当前作业数；计数随心跳上报给平台。
 
-常驻形态由单一读循环 dispatch，`Host.Call` 走 channel 配对；`oneshot` 形态的宿主回复由调用方在同一条 `stdin` 上同步读取。
+常驻形态由单一读循环 dispatch，`Host.Call` 走 channel 配对；`oneshot` 形态的平台回复由调用方在同一条 `stdin` 上同步读取。
 
 ## 6. 最小示例
 
-一次性插件：
+一次性插件（入口由设计器生成，这里只写业务）：
 
 ```go
 package main
@@ -195,21 +207,23 @@ import (
     "unionstudio/platform/plugin/sdk"
 )
 
-func main() {
-    sdk.Serve(func(req plugin.Request, host *sdk.Host) plugin.Response {
-        switch req.Op {
-        case "describe":
-            return plugin.Response{OK: true, Name: "探针", Version: "1.0.0",
-                Capabilities: []string{"echo"}}
-        case "echo":
-            return plugin.Response{OK: true, Data: req.Args}
-        }
-        return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
-    })
+type impl struct{ sdk.Base }
+
+func (i *impl) Describe() plugin.Response {
+    return plugin.Response{OK: true, Name: "探针", Version: "1.0.0", Capabilities: []string{"echo"}}
 }
+
+func (i *impl) Handle(req plugin.Request, host *sdk.Host) plugin.Response {
+    if req.Op == "echo" {
+        return plugin.Response{OK: true, Data: req.Args}
+    }
+    return plugin.Response{OK: false, Error: "不支持的操作: " + req.Op}
+}
+
+func main() { sdk.Run(&impl{}) }
 ```
 
-常驻插件：从 `US_PORT_<NAME>` 读端口，监听回环，再用 `sdk.ServeService` 进入常驻循环，参考 `examples/echo-service/main.go`。
+常驻插件：从 `US_PORT_<NAME>` 读端口，监听回环，入口用 `sdk.RunService(&impl{})`，参考 `examples/echo-service/main.go`。
 
 ## 7. 清单 `ui` 段的菜单栏与状态栏
 
@@ -242,3 +256,13 @@ func main() {
 - `status` 的条目只有 `text` 是必填；带 `action` 时可点，`tip` 是悬停提示。
 - 插件没在跑（服务型未 running、一次性未装载）时，它的菜单与状态项一并收起，
   不留点了报错的按钮。
+
+## 8. 自带界面的插件（`ui.mode=custom`）
+
+`ui.mode=custom` 的插件自己画内容区，外壳由平台出：侧栏、页头、通知、下载入口、设置页都是同一份。
+
+- 页面地址就是 `/plugin/<id>/`，由平台反代到插件的第一个 `http` 端口；插件只画内容区，不要再自带产品名、第二套导航或第二个侧栏。
+- 地址栏直接打开 `/plugin/<id>/` 会被 307 拽回壳内的 `/p/gateway?plugin=<id>`；iframe、`fetch` / `XHR` 与子资源照常代理。也就是说，同一份页面只有一种画法，没有「独立模式」与「内嵌模式」两套。
+- 插件没在跑时，侧栏那一格与菜单栏、状态栏一起收起；起来后自动出现，不需要刷新整页。
+- 样式可直接引用平台的 `/assets/app.css`，颜色、圆角、间距沿用平台变量，界面才不会一半一个样。
+- 想在页头下面加自己的菜单、在底部加状态项，用第 7 节的 `ui.menus` / `ui.status` 声明，不要自己在页面里画一条工具栏。
