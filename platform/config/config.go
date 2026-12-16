@@ -73,8 +73,9 @@ type UpdateConfig struct {
 // ProductConfig 是产品身份：组装工程（例如 UnionStudioNode）用它给自己的组合
 // 起名并指定首页，平台内核因此不需要为每个产品各编一份二进制。
 //
-// 两者都留空时按内核默认（UnionStudio、/）。Landing 必须是平台自己的路径，
-// 典型值是插件反代入口 /plugin/<id>/。
+// 两者都留空时按内核默认（UnionStudio、/）。Landing 既可以是插件入口
+// /plugin/<id>/——此时插件界面嵌在壳内的插件页里显示，不会整页跳到插件自己
+// 的页面；也可以是平台自己的页面路径 /p/<id>。
 type ProductConfig struct {
 	Name    string `json:"name,omitempty"`
 	Landing string `json:"landing,omitempty"`

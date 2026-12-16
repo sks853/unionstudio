@@ -426,17 +426,24 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 // 转到壳内的插件页，否则渲染内置面板。插件页是壳子里的一格，不是另一个
 // 站点——点进去侧栏还在，退得回来。
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
-	if l := strings.TrimSpace(s.info.Landing); l != "" && l != "/" {
-		// 首页通常指向某个插件。插件没在运行时跳过去只会得到 502，
-		// 用户既看不懂也回不来，所以此时退回内置面板。
-		if id, ok := landingPlugin(l); ok && s.pluginHTTPPort(id) == 0 {
-			s.handlePage(w, r)
-			return
-		}
-		http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
+	l := strings.TrimSpace(s.info.Landing)
+	if l == "" || l == "/" {
+		s.handlePage(w, r)
 		return
 	}
-	s.handlePage(w, r)
+	id, isPlugin := landingPlugin(l)
+	if !isPlugin {
+		// 首页是平台自己的页面：照原样转过去。
+		http.Redirect(w, r, l, http.StatusTemporaryRedirect)
+		return
+	}
+	// 首页是插件：插件没跑时转到插件页只会得到 502，用户既看不懂也回不来，
+	// 此时退回内置面板。
+	if s.pluginHTTPPort(id) == 0 {
+		s.handlePage(w, r)
+		return
+	}
+	http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
 }
 
 // landingNav 在首页指向插件时，给侧栏补一个回得去的入口。

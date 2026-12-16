@@ -30,7 +30,8 @@ const (
 	PageLogs     = "logs"
 	PagePlugins  = "plugins"
 	PageSettings = "settings"
-	// PageGateway 不是内核页面，只用来给「首页指向插件」时侧栏那个入口配图标。
+	// PageGateway 是壳内的插件页：产品把首页指向某个插件时，插件界面装在
+	// 这一页里显示。它不进常规导航——侧栏入口由服务层按运行时状态补。
 	PageGateway = "gateway"
 )
 
@@ -474,10 +475,9 @@ func (r *Renderer) nav(active, lang string) []NavItem {
 		if label == "" {
 			label = p.ID
 		}
+		// 导航一律给带页名的地址：产品把首页让给插件时，根路径属于插件页，
+		// 指向 "/" 的「面板」会落进插件页里去。
 		href := "/p/" + p.ID
-		if p.ID == PageOverview {
-			href = "/"
-		}
 		icon := strings.TrimSpace(p.Icon)
 		if icon == "" {
 			icon = pageIcon(p.ID)
@@ -502,8 +502,6 @@ func pageIcon(id string) string {
 		return "▤"
 	case PageSettings:
 		return "⚙"
-	case PageGateway:
-		return "⇄"
 	default:
 		return "•"
 	}
