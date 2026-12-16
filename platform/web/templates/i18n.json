@@ -198,8 +198,7 @@
     "notify.just_now": "刚刚",
     "notify.minutes_ago": "{n} 分钟前",
     "notify.today": "今天 {time}",
-    "notify.yesterday": "昨天 {time}",
-    "notify.started": "平台已启动"
+    "notify.yesterday": "昨天 {time}"
   },
   "en": {
     "nav.logs": "Logs",
@@ -400,8 +399,7 @@
     "notify.just_now": "just now",
     "notify.minutes_ago": "{n} min ago",
     "notify.today": "today {time}",
-    "notify.yesterday": "yesterday {time}",
-    "notify.started": "Platform started"
+    "notify.yesterday": "yesterday {time}"
   },
   "ru": {
     "nav.logs": "Журнал",
@@ -602,8 +600,7 @@
     "notify.just_now": "только что",
     "notify.minutes_ago": "{n} мин назад",
     "notify.today": "сегодня {time}",
-    "notify.yesterday": "вчера {time}",
-    "notify.started": "Платформа запущена"
+    "notify.yesterday": "вчера {time}"
   },
   "fr": {
     "nav.logs": "Journaux",
@@ -804,8 +801,7 @@
     "notify.just_now": "à l'instant",
     "notify.minutes_ago": "il y a {n} min",
     "notify.today": "aujourd'hui {time}",
-    "notify.yesterday": "hier {time}",
-    "notify.started": "Plateforme démarrée"
+    "notify.yesterday": "hier {time}"
   },
   "de": {
     "nav.logs": "Protokolle",
@@ -1006,8 +1002,7 @@
     "notify.just_now": "gerade eben",
     "notify.minutes_ago": "vor {n} Min.",
     "notify.today": "heute {time}",
-    "notify.yesterday": "gestern {time}",
-    "notify.started": "Plattform gestartet"
+    "notify.yesterday": "gestern {time}"
   },
   "ja": {
     "nav.logs": "ログ",
@@ -1208,8 +1203,7 @@
     "notify.just_now": "たった今",
     "notify.minutes_ago": "{n} 分前",
     "notify.today": "今日 {time}",
-    "notify.yesterday": "昨日 {time}",
-    "notify.started": "プラットフォーム起動"
+    "notify.yesterday": "昨日 {time}"
   },
   "ko": {
     "nav.logs": "로그",
@@ -1410,7 +1404,6 @@
     "notify.just_now": "방금",
     "notify.minutes_ago": "{n}분 전",
     "notify.today": "오늘 {time}",
-    "notify.yesterday": "어제 {time}",
-    "notify.started": "플랫폼 시작됨"
+    "notify.yesterday": "어제 {time}"
   }
 }
