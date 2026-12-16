@@ -331,6 +331,9 @@ func New(opts Options) (*App, error) {
 			Lang: strings.TrimSpace(opts.Lang),
 			// 产品首页由组合工程在配置里指定（通常是插件反代入口），留空按内置面板。
 			Landing: strings.TrimSpace(cfg.Product.Landing),
+			// 标签文字与图标同样是产品级配置：同一浏览器开多个产品时才分得清。
+			Tab:  strings.TrimSpace(cfg.Product.Tab),
+			Icon: strings.TrimSpace(cfg.Product.Icon),
 		},
 		// 闭包读当前配置：shared_dir 改了之后状态页立刻显示新路径。
 		SharedDir: func() string { return resolveShared(dir, st.Snapshot().SharedDir) },

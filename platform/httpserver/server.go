@@ -80,6 +80,10 @@ type Info struct {
 	// Landing 是产品首页（平台内路径）。为空时首页是内置面板；
 	// 组合工程把它指向插件反代入口，产品看起来就只有一个自己的页面。
 	Landing string
+	// Tab 与 Icon 是浏览器标签上的产品名与产品图标：都来自配置，壳子照抄，
+	// 内核不替哪个产品预设一套。
+	Tab  string
+	Icon string
 	// Lang 是产品唯一支持的语言。填了就按它渲染整个控制台，不再看浏览器
 	// Accept-Language：界面文案全在页面里定稿（只有中文）的产品，若跟着浏览器
 	// 协商，就会壳子是英文、正文是中文，看着像英文模式。
@@ -524,6 +528,14 @@ func (s *Server) pageNav(lang, active string) []web.NavItem {
 	return out
 }
 
+// tabName 是浏览器标签上的产品名：配了就用配置，没配就用产品名。
+func (s *Server) tabName() string {
+	if v := strings.TrimSpace(s.info.Tab); v != "" {
+		return v
+	}
+	return s.info.Name
+}
+
 // pluginLabel 是插件在界面上的名字。先看清单：那是作者给这个插件起的名字，
 // 比字典里的通用词准（字典只有一个「网关」，套到具体插件上就说不清是谁）。
 // 清单没写名字才退到字典；字典也查不到就只剩 id。key 非空表示文案来自字典，
@@ -689,6 +701,9 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 		Version: s.info.Version,
 		Title:   title,
 		Data:    data,
+		// 浏览器标签写产品名 + 页面名，图标取产品配置：同一浏览器开多个产品才分得清。
+		Tab:  s.tabName(),
+		Icon: strings.TrimSpace(s.info.Icon),
 		// 单语产品：设置页不显示语言选择，壳子也不做本地语言覆盖。
 		SingleLang: single,
 		// 自带界面的插件各占侧栏一格，指向壳内那一页。

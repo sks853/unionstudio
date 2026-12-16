@@ -126,7 +126,10 @@ type StatusItem struct {
 
 // View 是壳子拿到的数据。
 type View struct {
-	Title   string
+	Title string
+	// Tab 与 Icon 写进浏览器标签：产品名在前，页面名在后。
+	Tab     string
+	Icon    htmltmpl.URL
 	PageID  string
 	Product string
 	Version string
@@ -167,6 +170,10 @@ type Request struct {
 	Product string
 	Version string
 	Title   string
+	// Tab 是浏览器标签上的产品名，Icon 是产品图标（平台内路径或 data:image）。
+	// 两者都来自产品配置：壳子只负责把它们写进 head。
+	Tab  string
+	Icon string
 	// Data 原样交给片段模板，产品的页面可以据此塞初始数据。
 	Data any
 	// HideDownloads 给没有下载能力的产物用：壳子连入口带浮层都不渲染。
@@ -479,6 +486,8 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 	}
 	view := View{
 		Title:         req.Title,
+		Tab:           req.Tab,
+		Icon:          htmltmpl.URL(strings.TrimSpace(req.Icon)),
 		PageID:        req.PageID,
 		Product:       req.Product,
 		Version:       req.Version,

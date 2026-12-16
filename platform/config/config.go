@@ -79,6 +79,12 @@ type UpdateConfig struct {
 type ProductConfig struct {
 	Name    string `json:"name,omitempty"`
 	Landing string `json:"landing,omitempty"`
+	// Tab 是浏览器标签上的产品名。留空就用 Name：同一个浏览器开好几个产品时，
+	// 标签页只写页面名（插件、日志）会分不清哪个是哪个。
+	Tab string `json:"tab,omitempty"`
+	// Icon 是产品图标：平台内路径（/assets/...）或 data:image/... 内联图标。
+	// 每个产品给各自的一份，标签页与书签里才认得出是谁。
+	Icon string `json:"icon,omitempty"`
 }
 
 // AuthConfig 是控制台登录验证。默认关闭：能力在，但不启用。
@@ -295,6 +301,12 @@ func Validate(c *Config) error {
 	// 首页只能是平台自己的路径：写完整 URL 会把浏览器带到内核管不到的地方。
 	if l := strings.TrimSpace(c.Product.Landing); l != "" && !strings.HasPrefix(l, "/") {
 		return fmt.Errorf("product.landing 必须是平台内的路径（以 / 开头），当前 %q", l)
+	}
+	// 图标要么是平台内路径，要么是内联的 data:image/...：外链图标等于让
+	// 浏览器去第三方取图，控制台就不再是自洽的一页了。
+	if ic := strings.TrimSpace(c.Product.Icon); ic != "" &&
+		!strings.HasPrefix(ic, "/") && !strings.HasPrefix(strings.ToLower(ic), "data:image/") {
+		return fmt.Errorf("product.icon 必须是平台内路径（以 / 开头）或 data:image/... 图标，当前 %q", ic)
 	}
 	// 更新源只允许 https：更新包里是可执行的平台本体，明文或自签证书
 	// 等于把替换权交给链路上的任何人。

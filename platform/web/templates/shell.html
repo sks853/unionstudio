@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{.Title}}</title>
+  <title>{{if .Tab}}{{.Tab}} · {{end}}{{.Title}}</title>
+  {{if .Icon}}<link rel="icon" href="{{.Icon}}">{{end}}
   <link rel="stylesheet" href="/assets/app.css">
   <link rel="stylesheet" href="/assets/picker.css">
 <link rel="stylesheet" href="/assets/explorer.css">
