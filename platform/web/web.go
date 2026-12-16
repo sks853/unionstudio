@@ -26,7 +26,6 @@ var builtin embed.FS
 // 下载不是页面：它由外壳左下角的入口与浮层承担，队列是全局的，不随页面切换。
 // 固化保护也不是页面：保护是平台自身的承诺，不需要占用产品界面。
 const (
-	PageOverview = "overview"
 	PageLogs     = "logs"
 	PagePlugins  = "plugins"
 	PageSettings = "settings"
@@ -63,7 +62,6 @@ type Page struct {
 // Builtins 返回平台自带的页面。Order 决定它在导航里的位置。
 func Builtins() []Page {
 	return []Page{
-		{ID: PageOverview, LabelKey: "nav.overview", Order: 10, Template: "overview.html"},
 		// 日志单独占一页：它是最常被打开来"看发生了什么"的地方，
 		// 埋在设置页下半屏等于没有。
 		{ID: PageLogs, LabelKey: "nav.logs", Order: 40, Template: "logs.html"},
@@ -500,7 +498,8 @@ func (r *Renderer) Render(w io.Writer, req Request) error {
 	return nil
 }
 
-// nav 生成侧栏。概览固定在根路径，其余页面走 /p/<id>。
+// nav 生成侧栏。每个页面都走 /p/<id>：根路径属于首页，
+// 不在这里另开一个指向 "/" 的入口。
 func (r *Renderer) nav(active, lang string) []NavItem {
 	out := make([]NavItem, 0, len(r.metas))
 	for _, p := range r.metas {
@@ -538,8 +537,6 @@ func (r *Renderer) nav(active, lang string) []NavItem {
 // 与导航文字一样，图标不该让产品去改壳子才能加。
 func pageIcon(id string) string {
 	switch id {
-	case PageOverview:
-		return "▦"
 	case PageLogs:
 		return "☰"
 	case PagePlugins:

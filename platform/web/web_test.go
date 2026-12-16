@@ -12,7 +12,7 @@ func TestNewLoadsBuiltinPages(t *testing.T) {
 	if err != nil {
 		t.Fatalf("构造渲染器失败: %v", err)
 	}
-	for _, id := range []string{PageOverview, PageLogs, PagePlugins, PageSettings} {
+	for _, id := range []string{PageLogs, PagePlugins, PageSettings} {
 		if !r.HasPage(id) {
 			t.Fatalf("缺少内置页面 %s", id)
 		}
@@ -22,13 +22,13 @@ func TestNewLoadsBuiltinPages(t *testing.T) {
 	}
 }
 
-func TestRenderOverview(t *testing.T) {
+func TestRenderPlugins(t *testing.T) {
 	r, err := New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	err = r.Render(&buf, Request{PageID: PageOverview, Lang: "zh", Product: "UnionStudio", Version: "9.9.9", Title: "概览"})
+	err = r.Render(&buf, Request{PageID: PagePlugins, Lang: "zh", Product: "UnionStudio", Version: "9.9.9", Title: "插件"})
 	if err != nil {
 		t.Fatalf("渲染失败: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestRenderOverview(t *testing.T) {
 		}
 	}
 	// 侧栏要指到根路径与 /p/<id>，这是页面注册能被看见的前提。
-	if !strings.Contains(html, `href="/"`) || !strings.Contains(html, `href="/p/plugins"`) {
+	if !strings.Contains(html, `href="/p/plugins"`) || !strings.Contains(html, `href="/p/settings"`) {
 		t.Fatalf("侧栏链接不对:\n%s", html)
 	}
 }
@@ -68,12 +68,12 @@ func TestResolveLang(t *testing.T) {
 		{"en", "", "", "en"},
 		{"", "", "en-US,en;q=0.9", "en"},
 		{"", "", "zh-CN", "zh"},
-		{"", "", "", "zh"},           // 默认中文
-		{"fr", "", "", "zh"},         // 不支持的语言回落到默认
-		{"", "", "fr-FR", "zh"},      // 浏览器偏好不支持时回默认
-		{"", "en", "zh-CN", "en"},    // 实例已选语言压过浏览器偏好
-		{"zh", "en", "en-US", "zh"},  // 查询参数最优先
-		{"", "fr", "en-US", "en"},    // 落盘的语言若已不存在，按浏览器走
+		{"", "", "", "zh"},          // 默认中文
+		{"fr", "", "", "zh"},        // 不支持的语言回落到默认
+		{"", "", "fr-FR", "zh"},     // 浏览器偏好不支持时回默认
+		{"", "en", "zh-CN", "en"},   // 实例已选语言压过浏览器偏好
+		{"zh", "en", "en-US", "zh"}, // 查询参数最优先
+		{"", "fr", "en-US", "en"},   // 落盘的语言若已不存在，按浏览器走
 	}
 	for _, c := range cases {
 		if got := ResolveLang(c.query, c.stored, c.accept, langs); got != c.want {
@@ -87,8 +87,8 @@ func TestT_Fallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := r.T("zh", "nav.overview"); got == "" || got == "nav.overview" {
-		t.Fatalf("概览文案没取到: %q", got)
+	if got := r.T("zh", "nav.plugins"); got == "" || got == "nav.plugins" {
+		t.Fatalf("插件文案没取到: %q", got)
 	}
 	// 缺 key 时原样返回 key，界面上一眼能看出漏翻。
 	if got := r.T("zh", "not.a.key"); got != "not.a.key" {

@@ -1,6 +1,5 @@
 {
   "zh": {
-    "nav.overview": "面板",
     "nav.logs": "日志",
     "nav.plugins": "插件",
     "nav.gateway": "网关",
@@ -85,14 +84,6 @@
     "picker.readonly": "这里只读",
     "picker.title.browse": "浏览",
 
-    "overview.plug_total": "插件 全部",
-    "overview.plug_enabled": "插件 启用",
-    "overview.plug_failed": "插件 异常",
-    "overview.dl_active": "下载 排队/进行",
-    "overview.notices": "插件通知",
-    "overview.lvl.info": "信息",
-    "overview.lvl.warn": "警告",
-    "overview.lvl.error": "错误",
 
     "plugins.dir": "插件目录",
     "plugins.section": "插件",
@@ -212,7 +203,6 @@
     "notify.started": "平台已启动"
   },
   "en": {
-    "nav.overview": "Panel",
     "nav.logs": "Logs",
     "nav.plugins": "Plugins",
     "nav.gateway": "Gateway",
@@ -297,14 +287,6 @@
     "picker.readonly": "Read-only here",
     "picker.title.browse": "Browse",
 
-    "overview.plug_total": "Plugins total",
-    "overview.plug_enabled": "Plugins enabled",
-    "overview.plug_failed": "Plugins failed",
-    "overview.dl_active": "Downloads queued/running",
-    "overview.notices": "Plugin notices",
-    "overview.lvl.info": "Info",
-    "overview.lvl.warn": "Warn",
-    "overview.lvl.error": "Error",
 
     "plugins.dir": "Plugin dir",
     "plugins.section": "Plugins",
@@ -424,7 +406,6 @@
     "notify.started": "Platform started"
   },
   "ru": {
-    "nav.overview": "Панель",
     "nav.logs": "Журнал",
     "nav.plugins": "Плагины",
     "nav.gateway": "Шлюз",
@@ -509,14 +490,6 @@
     "picker.readonly": "Здесь только чтение",
     "picker.title.browse": "Обзор",
 
-    "overview.plug_total": "Плагинов всего",
-    "overview.plug_enabled": "Включено",
-    "overview.plug_failed": "С ошибкой",
-    "overview.dl_active": "Загрузок в работе",
-    "overview.notices": "Уведомления плагинов",
-    "overview.lvl.info": "Инфо",
-    "overview.lvl.warn": "Внимание",
-    "overview.lvl.error": "Ошибка",
 
     "plugins.dir": "Каталог плагинов",
     "plugins.section": "Плагины",
@@ -636,7 +609,6 @@
     "notify.started": "Платформа запущена"
   },
   "fr": {
-    "nav.overview": "Panneau",
     "nav.logs": "Journaux",
     "nav.plugins": "Plugins",
     "nav.gateway": "Gateway",
@@ -721,14 +693,6 @@
     "picker.readonly": "Lecture seule ici",
     "picker.title.browse": "Parcourir",
 
-    "overview.plug_total": "Plugins au total",
-    "overview.plug_enabled": "Plugins actifs",
-    "overview.plug_failed": "Plugins en erreur",
-    "overview.dl_active": "Téléchargements en cours",
-    "overview.notices": "Avis des plugins",
-    "overview.lvl.info": "Info",
-    "overview.lvl.warn": "Alerte",
-    "overview.lvl.error": "Erreur",
 
     "plugins.dir": "Dossier des plugins",
     "plugins.section": "Plugins",
@@ -848,7 +812,6 @@
     "notify.started": "Plateforme démarrée"
   },
   "de": {
-    "nav.overview": "Panel",
     "nav.logs": "Protokolle",
     "nav.plugins": "Plugins",
     "nav.gateway": "Gateway",
@@ -933,14 +896,6 @@
     "picker.readonly": "Hier nur lesen",
     "picker.title.browse": "Durchsuchen",
 
-    "overview.plug_total": "Plugins gesamt",
-    "overview.plug_enabled": "Plugins aktiv",
-    "overview.plug_failed": "Plugins fehlerhaft",
-    "overview.dl_active": "Downloads in Arbeit",
-    "overview.notices": "Plugin-Hinweise",
-    "overview.lvl.info": "Info",
-    "overview.lvl.warn": "Warnung",
-    "overview.lvl.error": "Fehler",
 
     "plugins.dir": "Plugin-Verzeichnis",
     "plugins.section": "Plugins",
@@ -1060,7 +1015,6 @@
     "notify.started": "Plattform gestartet"
   },
   "ja": {
-    "nav.overview": "パネル",
     "nav.logs": "ログ",
     "nav.plugins": "プラグイン",
     "nav.gateway": "ゲートウェイ",
@@ -1145,14 +1099,6 @@
     "picker.readonly": "ここは読み取り専用です",
     "picker.title.browse": "参照",
 
-    "overview.plug_total": "プラグイン 全体",
-    "overview.plug_enabled": "プラグイン 有効",
-    "overview.plug_failed": "プラグイン 異常",
-    "overview.dl_active": "ダウンロード 待機/実行",
-    "overview.notices": "プラグイン通知",
-    "overview.lvl.info": "情報",
-    "overview.lvl.warn": "警告",
-    "overview.lvl.error": "エラー",
 
     "plugins.dir": "プラグイン先",
     "plugins.section": "プラグイン",
@@ -1272,7 +1218,6 @@
     "notify.started": "プラットフォーム起動"
   },
   "ko": {
-    "nav.overview": "패널",
     "nav.logs": "로그",
     "nav.plugins": "플러그인",
     "nav.gateway": "게이트웨이",
@@ -1357,14 +1302,6 @@
     "picker.readonly": "여기는 읽기 전용입니다",
     "picker.title.browse": "찾아보기",
 
-    "overview.plug_total": "플러그인 전체",
-    "overview.plug_enabled": "플러그인 사용",
-    "overview.plug_failed": "플러그인 오류",
-    "overview.dl_active": "다운로드 대기/진행",
-    "overview.notices": "플러그인 알림",
-    "overview.lvl.info": "정보",
-    "overview.lvl.warn": "경고",
-    "overview.lvl.error": "오류",
 
     "plugins.dir": "플러그인 경로",
     "plugins.section": "플러그인",

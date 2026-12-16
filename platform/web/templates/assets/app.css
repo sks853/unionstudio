@@ -255,16 +255,6 @@ section > h2 .spacer {
 .empty > span { display: block; }
 .empty > button { margin-top: 10px; }
 
-/* 通知列表 */
-.notice-list { list-style: none; margin: 0; padding: 6px 14px 10px; display: flex; flex-direction: column; }
-.notice-list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 12px; }
-.notice-list li:last-child { border-bottom: none; }
-.notice-level { font-size: 10.5px; padding: 1px 7px; border-radius: 6px; background: var(--panel3); color: var(--dim); flex: none; }
-.notice-list li.warn .notice-level { color: var(--warn); background: rgba(242, 181, 68, .12); }
-.notice-list li.error .notice-level { color: var(--err); background: rgba(255, 107, 107, .12); }
-.notice-text { color: var(--txt); min-width: 0; word-break: break-word; }
-.notice-time { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--dim2); flex: none; }
-
 /* ---------- 表单 ---------- */
 
 .panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; max-width: 1180px; }
@@ -370,6 +360,9 @@ input:disabled, select:disabled, textarea:disabled {
 .pcard .pmeta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--dim2); }
 .pcard .pdesc { font-size: 12px; color: var(--dim); line-height: 1.6; }
 .pcard .perr { font-family: var(--mono); font-size: 10.5px; color: var(--err); word-break: break-all; line-height: 1.5; }
+.pcard .pnote { font-size: 11px; line-height: 1.55; color: var(--dim); }
+.pcard .pnote.warn { color: var(--warn); }
+.pcard .pnote.error { color: var(--err); }
 .pcard .pfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .pcard .pacts { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
 .pchips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -377,11 +370,6 @@ input:disabled, select:disabled, textarea:disabled {
   display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 7px;
   background: var(--panel3); border: 1px solid var(--line); font-size: 10.5px; color: var(--dim);
 }
-.pnotices { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--dim2); border-top: 1px dashed var(--line2); padding-top: 7px; }
-.pnotice { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
-.pnotice .nt { font-family: var(--mono); font-size: 10px; color: var(--dim2); flex: none; }
-.pnotice.warn { color: var(--warn); }
-.pnotice.error { color: var(--err); }
 
 /* ---------- 弹层 ---------- */
 

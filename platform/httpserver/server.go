@@ -428,7 +428,9 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 	l := strings.TrimSpace(s.info.Landing)
 	if l == "" || l == "/" {
-		s.handlePage(w, r)
+		// 没有指定首页就把插件页当首页：内核不另做一块"概览"，
+		// 插件有多少、装没装，看插件页本身就够了。
+		http.Redirect(w, r, "/p/"+web.PagePlugins, http.StatusTemporaryRedirect)
 		return
 	}
 	id, isPlugin := landingPlugin(l)
@@ -438,9 +440,9 @@ func (s *Server) handleHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 首页是插件：插件没跑时转到插件页只会得到 502，用户既看不懂也回不来，
-	// 此时退回内置面板。
+	// 此时退到插件页，让人先把插件启动起来。
 	if s.pluginHTTPPort(id) == 0 {
-		s.handlePage(w, r)
+		http.Redirect(w, r, "/p/"+web.PagePlugins, http.StatusTemporaryRedirect)
 		return
 	}
 	http.Redirect(w, r, "/p/"+web.PageGateway, http.StatusTemporaryRedirect)
@@ -575,9 +577,6 @@ func (s *Server) statusItems(side string) []web.StatusItem {
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if id == "" {
-		id = web.PageOverview
-	}
 	if !s.renderer.HasPage(id) {
 		http.Error(w, "页面不存在: "+id, http.StatusNotFound)
 		return

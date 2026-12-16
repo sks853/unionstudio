@@ -993,69 +993,6 @@
     load();
   }
 
-  // ================= 概览页 =================
-
-  function initOverview() {
-    // 概览只回答两件事：插件有多少、下载在不在跑；其余运行细节属于文档，不占版面。
-    function render(st) {
-      var p = st.plugins || {};
-      setText('ov-plug-total', p.total);
-      setText('ov-plug-enabled', p.enabled);
-      setText('ov-plug-failed', p.failed);
-
-      var d = st.downloads || {};
-      var active = (d.total || 0) - (d.done || 0) - (d.failed || 0);
-      if (active < 0) active = 0;
-      setText('ov-dl-active', active);
-    }
-
-    // 通知块按内容签名更新，轮询不会把它反复重建。
-    function renderNotices(items) {
-      var ul = document.getElementById('ov-notices');
-      if (!ul) return;
-      var notices = [];
-      (items || []).forEach(function (p) {
-        (p.notices || []).forEach(function (n) {
-          notices.push({ name: p.name, level: n.level, text: n.text, at: n.at });
-        });
-      });
-      var sig = JSON.stringify(notices);
-      if (ul.__sig === sig) return;
-      ul.__sig = sig;
-      ul.innerHTML = '';
-      // 没有通知就不留一个空面板占版面。
-      var sec = document.getElementById('ov-notices-sec');
-      if (sec) sec.hidden = notices.length === 0;
-      if (!notices.length) return;
-      notices.forEach(function (n) {
-        var li = el('li', n.level || '');
-        li.appendChild(el('span', 'notice-level', t('overview.lvl.' + (n.level || 'info'))));
-        li.appendChild(el('span', 'notice-text', (n.name ? n.name + '：' : '') + (n.text || '')));
-        li.appendChild(el('span', 'notice-time', n.at || ''));
-        ul.appendChild(li);
-      });
-    }
-
-    var loadingNotices = false;
-    async function refreshNotices() {
-      if (loadingNotices) return;
-      loadingNotices = true;
-      try {
-        var data = await api('/api/plugins');
-        renderNotices((data && data.items) || []);
-      } catch (_) {
-        // 插件接口失败时保持上一次的通知，不覆盖成错误行。
-      } finally {
-        loadingNotices = false;
-      }
-    }
-
-    window.addEventListener('status', function (e) {
-      render(e.detail);
-      refreshNotices();
-    });
-    pollStatus();
-  }
 
   // ================= 插件管理器 =================
 
@@ -1177,6 +1114,11 @@
 
       if (p.error) card.appendChild(el('div', 'perr', p.error));
       else if (p.offline && p.offline_msg) card.appendChild(el('div', 'perr', p.offline_msg));
+      // 插件自己报上来的通知（授权将到期、上游异常之类）挂在它的卡片里，
+      // 谁的提醒跟谁待在一起，不另开一页去汇总。
+      (p.notices || []).forEach(function (n) {
+        card.appendChild(el('div', 'pnote ' + (n.level || 'info'), n.text || ''));
+      });
 
       // 常驻运行态只报运行时长；重启次数、连接数属于排错细节，不进界面。
       if (p.service && p.kind === 'service') {
@@ -2058,7 +2000,6 @@
     // 不再初始化平台自带的面板/插件/设置逻辑，避免抢同一批节点。
     var ownedByProduct = document.querySelector('[data-ui="product"]');
     if (!ownedByProduct) {
-      if (document.getElementById('page-overview')) initOverview();
       if (document.getElementById('page-plugins')) initPlugins();
       if (document.getElementById('page-settings')) initSettings();
     }
